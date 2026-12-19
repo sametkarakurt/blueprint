@@ -1,0 +1,6 @@
+{
+  "name": "blueprint",
+  "version": "0.1.0",
+  "description": "Decide before you code: project profile (/blueprint:build), orchestrated front+back features with mock-first design and Codex-first coding (/blueprint:feature), and data-driven self-improvement (/blueprint:feature-review).",
+  "author": { "name": "Samet Karakurt" }
+}
