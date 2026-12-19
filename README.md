@@ -13,7 +13,7 @@ Claude Code'da:
 
 Masaüstü uygulamasında `/plugin` açılmazsa terminalde `claude` çalıştırıp aynı iki komutu orada yaz.
 
-Codex isteğe bağlıdır. Kullanmak için Codex CLI kurulu ve giriş yapılmış olmalı (`codex login`). Hesabın Codex'te kullanamadığı bir model ayarlıysa `BLUEPRINT_CODEX_MODEL` ortam değişkeniyle başka bir model verilebilir. Codex yoksa veya kullanılamıyorsa kodu Claude yazar. Bir Codex işi en fazla 20 dakika sürer; değiştirmek için `~/.claude/blueprint/config.json` dosyasına `{"codexTimeoutMinutes": 30}` gibi yaz.
+Codex isteğe bağlıdır. Kullanmak için Codex CLI kurulu ve giriş yapılmış olmalı (`codex login`). Blueprint Codex modelini kendisi seçmez: Codex'in kendi ayarındaki modeli kullanır (`~/.codex/config.toml` → `model`). Modeli değiştirmek için orayı düzenle. Codex yoksa veya kullanılamıyorsa kodu Claude yazar. Bir Codex işi en fazla 20 dakika sürer; değiştirmek için `~/.claude/blueprint/config.json` dosyasına `{"codexTimeoutMinutes": 30}` gibi yaz.
 
 ## Komutlar
 
