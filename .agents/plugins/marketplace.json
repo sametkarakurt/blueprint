@@ -1,0 +1,20 @@
+{
+  "name": "blueprint-local",
+  "interface": {
+    "displayName": "Blueprint"
+  },
+  "plugins": [
+    {
+      "name": "blueprint",
+      "source": {
+        "source": "local",
+        "path": "./plugins/blueprint"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

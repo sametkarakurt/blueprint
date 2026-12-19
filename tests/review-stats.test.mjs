@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { reviewStats } from '../scripts/review-stats.mjs';
+import { reviewStats } from '../plugins/blueprint/scripts/review-stats.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const usage = (main, agents) => ({ main: { total: main }, agents,
@@ -56,7 +56,21 @@ test('CLI skips bad lines', () => {
   const dir = mkdtempSync(join(tmpdir(), 'bp-r-'));
   const f = join(dir, 'metrics.jsonl');
   writeFileSync(f, lines.map((l) => JSON.stringify(l)).join('\n') + '\n{bad\n');
-  const r = spawnSync(process.execPath, [join(root, 'scripts/review-stats.mjs'), f], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [join(root, 'plugins/blueprint/scripts/review-stats.mjs'), f], { encoding: 'utf8' });
   assert.equal(r.status, 0);
   assert.equal(JSON.parse(r.stdout).count, 4);
+});
+
+test('native Codex totals exclude missing telemetry and do not invent step data', () => {
+  const s = reviewStats([
+    { usage: { total: 80 }, runtime: 'codex' },
+    { usage: null, runtime: 'codex' },
+    { usage: { total: 40 }, runtime: 'codex' },
+  ]);
+  assert.equal(s.count, 3);
+  assert.equal(s.measuredCount, 2);
+  assert.equal(s.avgTotal, 60);
+  assert.deepEqual(s.avgByStep, {});
+  assert.equal(s.topStep, null);
+  assert.equal(reviewStats([{ usage: null }]).avgTotal, null);
 });

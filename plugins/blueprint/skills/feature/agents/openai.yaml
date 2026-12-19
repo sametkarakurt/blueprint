@@ -1,0 +1,6 @@
+interface:
+  display_name: "Blueprint Feature"
+  short_description: "Blueprint ile bir değişikliği planla, uygula ve doğrula"
+  default_prompt: 'Bu değişikliği $blueprint:feature ile planla ve uygula.'
+policy:
+  allow_implicit_invocation: false

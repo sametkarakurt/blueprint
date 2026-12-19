@@ -1,0 +1,13 @@
+{
+  "name": "blueprint",
+  "version": "0.2.0",
+  "description": "Profile a project, plan and implement changes in Codex, and review Blueprint's results.",
+  "author": {
+    "name": "Samet Karakurt"
+  },
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Blueprint",
+    "shortDescription": "Plan, design, implement, and review changes in Codex"
+  }
+}

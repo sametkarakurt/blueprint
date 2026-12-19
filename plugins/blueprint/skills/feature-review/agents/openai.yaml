@@ -1,0 +1,6 @@
+interface:
+  display_name: "Blueprint Feature Review"
+  short_description: "İş geçmişinden ölçülebilir iyileştirmeler öner"
+  default_prompt: "Son Blueprint işlerini $blueprint:feature-review ile incele ve iyileştirme öner."
+policy:
+  allow_implicit_invocation: false

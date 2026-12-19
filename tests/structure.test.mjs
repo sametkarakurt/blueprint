@@ -1,94 +1,64 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
-import { join, dirname, basename } from 'node:path';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const json = (p) => JSON.parse(readFileSync(join(root, p), 'utf8'));
-const mdIn = (dir) => existsSync(join(root, dir))
-  ? readdirSync(join(root, dir)).filter((f) => f.endsWith('.md')).map((f) => join(dir, f))
-  : [];
-const frontmatter = (text) => {
-  const m = text.match(/^---\n([\s\S]*?)\n---/);
-  return m ? m[1] : null;
-};
-const field = (fm, key) => {
-  const m = fm.match(new RegExp(`^${key}:\\s*(.+)$`, 'm'));
-  return m ? m[1].trim() : null;
-};
+const root = fileURLToPath(new URL('..', import.meta.url));
+const read = (path) => readFileSync(join(root, path), 'utf8');
+const json = (path) => JSON.parse(read(path));
+const skillNames = ['build', 'feature', 'feature-review'];
+const pluginRoot = 'plugins/blueprint';
 
-test('plugin.json describes the blueprint plugin', () => {
-  const p = json('.claude-plugin/plugin.json');
-  assert.equal(p.name, 'blueprint');
-  assert.ok(p.version);
-  assert.ok(p.description);
-});
+test('the Codex marketplace resolves the Blueprint manifest and all three skills', () => {
+  const catalog = json('.agents/plugins/marketplace.json');
+  const entry = catalog.plugins.find(({ name }) => name === 'blueprint');
+  assert.ok(entry);
+  assert.equal(entry.source.source, 'local');
+  assert.equal(entry.policy.installation, 'AVAILABLE');
+  assert.equal(entry.source.path, `./${pluginRoot}`);
 
-test('marketplace.json offers blueprint from the repo root', () => {
-  const m = json('.claude-plugin/marketplace.json');
-  assert.equal(m.name, 'blueprint');
-  assert.equal(m.plugins[0].name, 'blueprint');
-  assert.equal(m.plugins[0].source, './');
-});
+  const manifest = json(join(entry.source.path, '.codex-plugin/plugin.json'));
+  assert.equal(manifest.name, entry.name);
+  assert.ok(manifest.version);
+  const skillRoot = join(entry.source.path, manifest.skills);
+  assert.deepEqual(readdirSync(join(root, skillRoot)).sort(), skillNames);
 
-test('hooks.json has a hooks object', () => {
-  const h = json('hooks/hooks.json');
-  assert.equal(typeof h.hooks, 'object');
-});
-
-test('commands have a description in frontmatter', () => {
-  for (const f of mdIn('commands')) {
-    const fm = frontmatter(readFileSync(join(root, f), 'utf8'));
-    assert.ok(fm, `${f} has no frontmatter`);
-    assert.ok(field(fm, 'description'), `${f} has no description`);
+  for (const name of skillNames) {
+    const dir = join(skillRoot, name);
+    const frontmatter = read(join(dir, 'SKILL.md')).match(/^---\n([\s\S]+?)\n---\n/)?.[1];
+    assert.ok(frontmatter, `${name} is missing frontmatter`);
+    assert.match(frontmatter, new RegExp(`^name: ${name}$`, 'm'));
+    assert.match(frontmatter, /^description: .+/m);
+    assert.match(read(join(dir, 'agents/openai.yaml')), /allow_implicit_invocation: false/);
   }
 });
 
-test('agents have name, description and a haiku/sonnet model', () => {
-  for (const f of mdIn('agents')) {
-    const fm = frontmatter(readFileSync(join(root, f), 'utf8'));
-    assert.ok(fm, `${f} has no frontmatter`);
-    assert.equal(field(fm, 'name'), basename(f, '.md'));
-    assert.ok(field(fm, 'description'), `${f} has no description`);
-    assert.ok(['haiku', 'sonnet'].includes(field(fm, 'model')), `${f} model`);
+test('only the active Codex session can write code through Blueprint', () => {
+  const legacyPaths = [
+    '.claude-plugin', 'commands', 'hooks',
+    `${pluginRoot}/scripts/run-codex.mjs`, `${pluginRoot}/scripts/lib/codex-status.mjs`,
+  ];
+  for (const path of legacyPaths) {
+    assert.equal(existsSync(join(root, path)), false, `${path} would leave the old workflow available`);
+  }
+  for (const name of skillNames) {
+    assert.doesNotMatch(read(`${pluginRoot}/skills/${name}/SKILL.md`), /codex exec|run-codex\.mjs|CLAUDE_PLUGIN_ROOT/i);
   }
 });
 
-test('every ${CLAUDE_PLUGIN_ROOT} path referenced exists', () => {
-  const files = [...mdIn('commands'), ...mdIn('agents'), 'hooks/hooks.json'];
-  for (const f of files) {
-    const text = readFileSync(join(root, f), 'utf8');
-    for (const m of text.matchAll(/\$\{CLAUDE_PLUGIN_ROOT\}\/([\w./-]+)/g)) {
-      const p = join(root, m[1]);
-      assert.ok(existsSync(p) && statSync(p).isFile(), `${f} references missing ${m[1]}`);
-    }
+test('workflow templates include the work card gate and Codex result schema', () => {
+  for (const path of ['profile.md', 'design-notes.md', 'card.md', 'result.example.json']) {
+    assert.ok(existsSync(join(root, pluginRoot, 'templates', path)), `templates/${path} missing`);
   }
-});
-
-test('templates exist', () => {
-  for (const t of ['profile.md', 'design-notes.md', 'card.md', 'codex-prompt.md', 'agent-report.md', 'result.example.json']) {
-    assert.ok(existsSync(join(root, 'templates', t)), `templates/${t} missing`);
+  assert.match(read(`${pluginRoot}/templates/card.md`).trim().split('\n').at(-1), /^AÇIK SORU: /);
+  const result = json(`${pluginRoot}/templates/result.example.json`);
+  assert.deepEqual(Object.keys(result).sort(), [
+    'card_rejected', 'date', 'design_rounds', 'models', 'outcome', 'questions', 'retries',
+    'size', 'slug', 'test_failures', 'title', 'writers',
+  ]);
+  for (const key of ['writers', 'retries', 'test_failures']) {
+    assert.deepEqual(Object.keys(result[key]).sort(), ['backend', 'frontend']);
   }
-});
-
-test('card template ends with the open-question gate', () => {
-  const text = readFileSync(join(root, 'templates/card.md'), 'utf8').trim();
-  assert.match(text.split('\n').at(-1), /^AÇIK SORU: /);
-});
-
-test('result example has exactly the metrics schema keys', () => {
-  const r = json('templates/result.example.json');
-  assert.deepEqual(Object.keys(r).sort(), ['card_rejected', 'date', 'design_rounds', 'models', 'outcome', 'questions',
-    'retries', 'size', 'slug', 'test_failures', 'title', 'writers'].sort());
-  assert.deepEqual(Object.keys(r.writers).sort(), ['backend', 'frontend']);
-  assert.deepEqual(Object.keys(r.retries).sort(), ['backend', 'frontend']);
-  assert.deepEqual(Object.keys(r.test_failures).sort(), ['backend', 'frontend']);
-});
-
-test('codex prompt template has all placeholders', () => {
-  const text = readFileSync(join(root, 'templates/codex-prompt.md'), 'utf8');
-  for (const p of ['{{ROLE}}', '{{CARD}}', '{{PROFILE_RULES}}', '{{MOCK_DESCRIPTION}}', '{{REPO_DIR}}', '{{BACKEND_READY}}']) {
-    assert.ok(text.includes(p), `missing ${p}`);
-  }
+  assert.deepEqual(Object.values(result.writers), ['codex', 'codex']);
 });

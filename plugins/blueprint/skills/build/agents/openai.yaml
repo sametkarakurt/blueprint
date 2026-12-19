@@ -1,0 +1,6 @@
+interface:
+  display_name: "Blueprint Build"
+  short_description: "Proje kurallarını ve tasarım kararlarını çıkar"
+  default_prompt: "Bu projenin Blueprint profilini ve tasarım notlarını $blueprint:build ile hazırla."
+policy:
+  allow_implicit_invocation: false

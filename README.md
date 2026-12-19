@@ -1,43 +1,38 @@
 # Blueprint
 
-Claude Code için projeden bağımsız bir geliştirici plugin'i. Ana fikir: **kod yazmadan önce karar ver.** Proje bilgisi bir kez çıkarılır, tasarım kodda değil ucuz HTML taslaklarda seçilir, kod yalnızca iş netleşince yazılır. Kodu önce Codex yazar; Codex'in limiti dolunca Claude devralır. Her işin gerçek token kullanımı ölçülür.
+Blueprint, Codex için projeden bağımsız bir geliştirme eklentisi. Önce projenin kurallarını çıkarır. Ekran değişikliklerinde seçenekleri HTML taslakta gösterir. Orta ve büyük işlerde kapsam ve tasarım onaylandıktan sonra uygulama, test ve doğrulama aynı Codex sohbetinde yürür.
 
 ## Kurulum
 
-Claude Code'da:
+Codex Desktop veya Codex CLI ve Node.js 22 veya üzeri gerekir. Yerel Blueprint deposunu Codex'e ekle:
 
+```sh
+codex plugin marketplace add /path/to/blueprint
+codex plugin add blueprint@blueprint-local
 ```
-/plugin marketplace add ~/blueprint
-/plugin install blueprint@blueprint
-```
 
-Masaüstü uygulamasında `/plugin` açılmazsa terminalde `claude` çalıştırıp aynı iki komutu orada yaz.
+Yeni bir Codex sohbeti aç. Desktop kullanıyorsan uygulamayı yeniden açıp **Skills** bölümünde Blueprint'i seç. CLI'da skill'i `$` ile çağırabilir veya `/skills` menüsünden seçebilirsin.
 
-Codex isteğe bağlıdır. Kullanmak için Codex CLI kurulu ve giriş yapılmış olmalı (`codex login`). Blueprint Codex modelini kendisi seçmez: Codex'in kendi ayarındaki modeli kullanır (`~/.codex/config.toml` → `model`). Modeli değiştirmek için orayı düzenle. Codex yoksa veya kullanılamıyorsa kodu Claude yazar. Bir Codex işi en fazla 20 dakika sürer; değiştirmek için `~/.claude/blueprint/config.json` dosyasına `{"codexTimeoutMinutes": 30}` gibi yaz.
+## Kullanım
 
-## Komutlar
+| Skill | Ne yapar |
+| --- | --- |
+| `$blueprint:build` | Çalışma alanını tarar, açık kararları sorar ve proje profilini yazar. Aynı skill ile profili güncelleyebilirsin. |
+| `$blueprint:feature <istek>` | Kapsamı netleştirir, gerekiyorsa HTML taslağı gösterir ve iş kartını onaya sunar. Onaylanan işi uygular ve doğrular. |
+| `$blueprint:feature-review` | Önceki işlerin kayıtlarından iyileştirmeler önerir ve onayladığın değişiklikleri uygular. |
 
-| Komut | Ne yapar |
-|---|---|
-| `/blueprint:build` | Projeyi tarar, koddan çıkarılamayanları sorar, `.claude/blueprint/profile.md` ve `design-notes.md` yazar. Projede bir kez. |
-| `/blueprint:feature <istek>` | İşi netleştirir, tasarımı taslakla seçtirir, arka yüz planını çıkarır, iş kartını onaya sunar, iki agent'la yaptırır, kontrol eder, token raporu verir. |
-| `/blueprint:feature-review` | Geçmiş işlerin verisine bakıp iyileştirme önerir. Yalnız onayladıklarını uygular. |
+Her yeni Build veya Feature için ayrı sohbet aç. Aynı işle ilgili düzeltmelere o sohbette devam edebilirsin. Tasarım, iş kartı, riskli işlemler ve commit için ilgili onaylar korunur.
 
-**Bir sohbette tek iş:** `/blueprint:build` veya `/blueprint:feature` bir sohbette bir kez çalışır. İkincisi engellenir; `/clear` yazıp ya da yeni sohbet açıp devam et.
+## Proje dosyaları
 
-## Onay noktaları
+Blueprint, proje profiline ve tasarım notlarına ek olarak iş kartlarını, taslakları ve sonuçları proje kökündeki `.codex/blueprint/` altında tutar. İlk Build, önceki sürümden kalmış `.claude/blueprint/profile.md` ve `design-notes.md` dosyalarındaki kararları kullanabilir.
 
-Normal bir işte: tasarım taslağı, iş kartı, varsa riskli maddeler (her biri ayrı), commit. Teknik seçimler, testler ve agent'lar sorulmadan yürür ve raporda görünür.
-
-## Dosyalar
-
-Projede (`.claude/blueprint/`): `profile.md`, `design-notes.md`, `features/<iş>/` (kart, taslak, sonuç), `references/<iş>/`, `metrics.jsonl`.
-Kullanıcı klasöründe (`~/.claude/blueprint/`): sohbet kilitleri, Codex limit durumu, review geçmişi.
+Sonuç raporu, yerel Codex sayaçlarına erişebildiğinde işin oturuma kaydedildiği an ile sonuç kaydı arasındaki token farkını gösterir. Sayaç kullanılamıyorsa test ve iş sonucunu yine kaydeder. Önceki sürümün iş verileri Feature Review'da ayrı bir veri kaynağı olarak incelenebilir.
 
 ## Geliştirme
 
-```
+```sh
 npm test
 ```
 
-Tasarım: `docs/superpowers/specs/2026-12-19-blueprint-design.md` · Plan: `docs/superpowers/plans/2026-12-19-blueprint.md` · Doğrulama kayıtları: `docs/verification.md`
+Kurulum ve çalışma zamanı kontrolleri için [doğrulama kaydına](docs/verification.md) bak.

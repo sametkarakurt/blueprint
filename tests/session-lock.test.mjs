@@ -1,79 +1,79 @@
-import { test, beforeEach } from 'node:test';
+import { spawnSync } from 'node:child_process';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, existsSync, readFileSync, writeFileSync, mkdirSync, utimesSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { parseCommand, handlePrompt } from '../scripts/session-lock.mjs';
+import { fileURLToPath } from 'node:url';
+import { runtime } from './fixtures/runtime.mjs';
 
-let home, cwd;
-const now = new Date('2026-12-19T12:00:00Z');
-const input = (session_id, prompt) => ({ session_id, prompt, cwd, transcript_path: `/t/${session_id}.jsonl` });
+const script = 'session-lock.mjs';
 
-beforeEach(() => {
-  home = mkdtempSync(join(tmpdir(), 'bp-home-'));
-  cwd = mkdtempSync(join(tmpdir(), 'bp-cwd-'));
-  process.env.BLUEPRINT_HOME = home;
+test('one feature per thread with same-feature resume and a fresh thread for new work', (t) => {
+  const { cli, state } = runtime(t);
+  assert.deepEqual(cli(script, 'thread-one', 'claim', 'feature', 'weekly-summary'), {
+    status: 0, body: { status: 'claimed', command: 'feature', slug: 'weekly-summary' },
+  });
+  assert.ok(existsSync(join(state, 'sessions', 'thread-one.json')));
+  assert.equal(cli(script, 'thread-one', 'claim', 'feature', 'weekly-summary').body.status, 'resumed');
+  const blocked = cli(script, 'thread-one', 'claim', 'feature', 'monthly-summary');
+  assert.equal(blocked.body.status, 'blocked');
+  assert.equal(blocked.body.slug, 'weekly-summary');
+  assert.equal(blocked.status, 2);
+  assert.equal(cli(script, 'thread-two', 'claim', 'feature', 'monthly-summary').body.status, 'claimed');
 });
 
-test('parseCommand recognises feature with arguments', () => {
-  assert.deepEqual(parseCommand('/blueprint:feature haftalık özet'), { command: 'feature', args: 'haftalık özet' });
+test('build counts as the first operation in the thread', (t) => {
+  const { cli } = runtime(t);
+  assert.equal(cli(script, 'thread-one', 'claim', 'build').body.status, 'claimed');
+  assert.equal(cli(script, 'thread-one', 'claim', 'build').body.status, 'resumed');
+  assert.equal(cli(script, 'thread-one', 'claim', 'feature', 'new-work').body.status, 'blocked');
 });
 
-test('parseCommand accepts leading spaces, short form and build', () => {
-  assert.equal(parseCommand('  /feature x').command, 'feature');
-  assert.deepEqual(parseCommand('/build'), { command: 'build', args: '' });
+test('absent thread id degrades explicitly before creating state', (t) => {
+  const { cli, state } = runtime(t);
+  const result = cli(script, '', 'claim', 'build');
+  assert.equal(result.status, 0);
+  assert.equal(result.body.status, 'unavailable');
+  assert.equal(existsSync(state), false);
 });
 
-test('parseCommand ignores feature-review and mid-sentence mentions', () => {
-  assert.equal(parseCommand('/blueprint:feature-review'), null);
-  assert.equal(parseCommand('bunu /feature ile yap'), null);
+test('unsafe thread IDs and slugs are rejected before writing', (t) => {
+  const { cli, state } = runtime(t);
+  assert.equal(cli(script, '../../outside', 'claim', 'build').status, 1);
+  assert.equal(cli(script, 'thread-one', 'claim', 'feature', '../outside').status, 1);
+  assert.equal(existsSync(state), false);
 });
 
-test('first feature in a session is allowed and recorded', () => {
-  assert.deepEqual(handlePrompt(input('S', '/feature a'), now), { block: false });
-  assert.ok(existsSync(join(home, 'sessions', 'S.json')));
-  const cur = JSON.parse(readFileSync(join(cwd, '.claude/blueprint/current-session.json'), 'utf8'));
-  assert.equal(cur.session_id, 'S');
-  assert.equal(cur.transcript_path, '/t/S.jsonl');
-  assert.equal(cur.title, 'a');
+test('state directory symlinks are rejected', (t) => {
+  const { cli, project } = runtime(t);
+  const outside = join(project, 'outside');
+  mkdirSync(outside);
+  symlinkSync(outside, join(project, '.codex'));
+  assert.equal(cli(script, 'thread-one', 'claim', 'build').status, 1);
+  assert.equal(existsSync(join(outside, 'blueprint')), false);
 });
 
-test('second feature in the same session is blocked with the first title', () => {
-  handlePrompt(input('S', '/feature a'), now);
-  const r = handlePrompt(input('S', '/feature b'), now);
-  assert.equal(r.block, true);
-  assert.equal(r.reason, 'Bu sohbette zaten bir feature çalıştı: "a". Yeni iş için /clear yaz ya da yeni sohbet aç.');
+test('parallel claims on one thread publish one complete marker', async (t) => {
+  const { concurrent } = runtime(t);
+  const results = await Promise.all(['first', 'second', 'third', 'fourth'].map((slug) =>
+    concurrent(script, 'thread-one', 'claim', 'feature', slug)));
+  const winner = results.find((result) => result.body.status === 'claimed');
+  assert.ok(winner);
+  assert.deepEqual(results.map((result) => result.status).sort(), [0, 2, 2, 2]);
+  assert.ok(results.every((result) => result.body.slug === winner.body.slug));
 });
 
-test('feature after build in the same session is blocked', () => {
-  handlePrompt(input('S', '/blueprint:build'), now);
-  assert.equal(handlePrompt(input('S', '/feature x'), now).block, true);
-});
-
-test('a new session is not blocked', () => {
-  handlePrompt(input('S', '/feature a'), now);
-  assert.equal(handlePrompt(input('S2', '/feature a'), now).block, false);
-});
-
-test('non-blueprint prompts are never blocked', () => {
-  handlePrompt(input('S', '/feature a'), now);
-  assert.equal(handlePrompt(input('S', 'şu rengi değiştir'), now).block, false);
-  assert.equal(handlePrompt(input('S', '/blueprint:feature-review'), now).block, false);
-});
-
-test('a corrupt marker is treated as absent and rewritten', () => {
-  mkdirSync(join(home, 'sessions'), { recursive: true });
-  writeFileSync(join(home, 'sessions', 'S.json'), '{nope');
-  assert.equal(handlePrompt(input('S', '/feature a'), now).block, false);
-  assert.equal(JSON.parse(readFileSync(join(home, 'sessions', 'S.json'), 'utf8')).title, 'a');
-});
-
-test('markers older than 30 days are deleted', () => {
-  mkdirSync(join(home, 'sessions'), { recursive: true });
-  const old = join(home, 'sessions', 'OLD.json');
-  writeFileSync(old, '{}');
-  const t = new Date(now.getTime() - 31 * 86400000);
-  utimesSync(old, t, t);
-  handlePrompt(input('S', '/feature a'), now);
-  assert.equal(existsSync(old), false);
+test('runs the installed CLI when invoked through a symbolic link', (t) => {
+  const { project, state } = runtime(t);
+  const target = new URL('../plugins/blueprint/scripts/session-lock.mjs', import.meta.url);
+  const executable = join(project, 'blueprint-lock.mjs');
+  symlinkSync(fileURLToPath(target), executable);
+  const result = spawnSync(process.execPath, [executable, 'claim', 'build'], {
+    cwd: project,
+    env: { ...process.env, CODEX_THREAD_ID: 'thread-one' },
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 0);
+  assert.equal(JSON.parse(result.stdout).status, 'claimed');
+  assert.ok(existsSync(join(state, 'sessions', 'thread-one.json')));
 });
