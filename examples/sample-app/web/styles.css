@@ -1,0 +1,4 @@
+body { font-family: sans-serif; margin: 16px; }
+.btn-primary { background: #2f6fed; color: white; border: 0; border-radius: 8px; padding: 10px 16px; }
+.button-blue { background: #1d4ed8; color: #fff; border: 1px solid #1e3a8a; border-radius: 4px; padding: 6px 10px; }
+.card { list-style: none; padding: 12px; margin: 8px 0; box-shadow: 0 1px 4px rgba(0,0,0,.15); border-radius: 10px; }

@@ -1,0 +1,2 @@
+{ "name": "sample-app", "private": true, "type": "module",
+  "scripts": { "test": "node --test server/*.test.mjs", "start": "node server/server.mjs" } }

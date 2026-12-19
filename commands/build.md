@@ -1,0 +1,31 @@
+---
+description: Blueprint project setup. Scans the project, asks only what the code cannot answer (inconsistent or missing design and structure decisions), and writes .claude/blueprint/profile.md and design-notes.md. Run once per project.
+argument-hint: "[güncelle]"
+model: sonnet
+allowed-tools: Agent, AskUserQuestion, Read, Write, Edit, Glob, Grep, Bash
+---
+
+You are running `/blueprint:build`: Blueprint's one-time project setup. Talk to the user in their language (Turkish unless they write otherwise). Keep messages short.
+
+The goal: every item of the checklist below ends as known. Finish only when open items = 0.
+
+## Files
+- Output: `.claude/blueprint/profile.md` and `.claude/blueprint/design-notes.md` in the current working directory.
+- Templates: `${CLAUDE_PLUGIN_ROOT}/templates/profile.md`, `${CLAUDE_PLUGIN_ROOT}/templates/design-notes.md`. Keep their headings. Limits: profile ≤ ~150 lines, design notes ≤ ~200 lines; compress wording if longer.
+- If both files already exist: update mode. Re-scan, keep the user's earlier decisions, ask only about items that changed or are still open.
+
+## Steps
+1. **Scan.** Dispatch `blueprint:scout` three times in parallel, in inventory mode: (a) front end, (b) back end, (c) shared + repositories + rule files. Give each the matching part of the checklist. Do not read the code yourself beyond what you need to resolve a scout answer.
+2. **Classify.** Every item is `bulundu` (write it with its source, do not ask), `tutarsız` (ask: show the real variants with usage counts) or `yok` (ask: propose a default marked "(Önerilen)").
+3. **Ask.** Use AskUserQuestion, at most 4 questions per round, options built from what scout found. Never ask about back-end design taste; for the back end only `tutarsız`/`yok` items.
+4. **No design system at all** (no palette and no reusable components): dispatch `blueprint:ui-designer` in style-direction mode for 2–3 directions (palette, buttons, card) in one HTML page, show it in the app's preview, and let the user pick. Write the chosen values into design-notes.
+5. **Write** both files from the templates. Each profile line: `- <madde>: <değer> (kaynak: <dosya>)`. Record answers the user gave as decisions in design-notes.
+6. **Close.** Print a 5-line summary and the line `Açık madde: 0`. Tell the user: start each `/blueprint:feature` in a new chat (this chat is locked after build).
+
+## Checklist
+Front end — visual base: color palette (primary, secondary, background, surface, text, border, success/warning/error), dark mode; font, type scale, weights; spacing scale, corner radius, shadow; icon set; imagery/illustration style.
+Front end — components: button kinds (primary, secondary, plain, danger) and sizes; form field; card; list/row; modal/bottom sheet; tabs; top bar and back button; toast; badge; loading indicator (spinner/skeleton).
+Front end — layout: navigation structure; screen padding; header structure; primary button placement; scrolling and safe areas; screen widths; one example screen per type (list, detail, form, dashboard).
+Front end — behavior and content: loading, empty, error, offline, success, delete-confirmation states; language and form of address; date/number/currency formats; animation and haptics; accessibility (touch target, contrast, large text).
+Back end: layers and where a new endpoint goes, an example endpoint; URL naming; response shape; error codes; pagination; validation; authorization; database access and migrations; logging; environment config; feature flags.
+Shared: how the front end calls the API and where its types live; repository layout (single or several repos, which folders are git repos); branch and commit conventions; commands (lint, typecheck, test, single test, build, run the app and see a screen, relevant audit scripts); project rule files and closed areas; definition of done.
