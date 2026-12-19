@@ -12,9 +12,20 @@ function writerOf(writers) {
   return 'mixed';
 }
 
-export function reviewStats(lines) {
+const isCount = n => Number.isSafeInteger(n) && n >= 0;
+const mean = numbers => numbers.length
+  ? Math.round(numbers.reduce((sum, n) => sum + n, 0) / numbers.length) : null;
+
+function validTotal(usage) {
+  if (!isCount(usage?.total)) return false;
+  if (!('input' in usage || 'output' in usage)) return true;
+  return isCount(usage.input) && isCount(usage.output) && usage.input + usage.output === usage.total &&
+    (usage.cachedInput == null || (isCount(usage.cachedInput) && usage.cachedInput <= usage.input));
+}
+
+function summarize(lines) {
   if (!lines.length) return { count: 0 };
-  const steps = {};
+  const steps = Object.create(null);
   const totals = [];
   const quality = {};
   const addQ = (key, retries, fails) => {
@@ -24,17 +35,23 @@ export function reviewStats(lines) {
     q.testFailures += Number(fails) || 0;
   };
   let rounds = 0;
+  let designSamples = 0;
+  let outcomeSamples = 0;
   let stopped = 0;
   const add = (k, v) => (steps[k] ??= []).push(v);
   for (const l of lines) {
-    if (Number.isFinite(l.usage?.total)) {
+    if (validTotal(l.usage)) {
       totals.push(l.usage.total);
-      if (Number.isFinite(l.usage.main?.total)) add('orchestrator', l.usage.main.total);
+      if (isCount(l.usage.main?.total)) add('orchestrator', l.usage.main.total);
       for (const [k, v] of Object.entries(l.usage.agents ?? {})) {
-        if (Number.isFinite(v?.total)) add(k, v.total);
+        if (isCount(v?.total)) add(k, v.total);
       }
     }
-    rounds += Number(l.design_rounds) || 0;
+    if (isCount(l.design_rounds)) {
+      rounds += l.design_rounds;
+      designSamples++;
+    }
+    if (['done', 'stopped'].includes(l.outcome)) outcomeSamples++;
     if (l.outcome === 'stopped') stopped++;
     if (l.retries && typeof l.retries === 'object') {
       for (const role of ['backend', 'frontend']) {
@@ -45,19 +62,88 @@ export function reviewStats(lines) {
       addQ(`all:${writerOf(l.writers)}`, l.retries, l.test_failures);
     }
   }
-  const avg = (a) => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : 0);
-  const avgByStep = Object.fromEntries(Object.entries(steps).map(([k, v]) => [k, avg(v)]));
+  const avgByStep = Object.fromEntries(Object.entries(steps).map(([k, v]) => [k, mean(v)]));
   const topStep = Object.entries(avgByStep).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
   return {
     count: lines.length,
     measuredCount: totals.length,
-    avgTotal: totals.length ? avg(totals) : null,
+    avgTotal: mean(totals),
     avgByStep,
     topStep,
-    avgDesignRounds: round2(rounds / lines.length),
+    designSamples,
+    avgDesignRounds: designSamples ? round2(rounds / designSamples) : null,
+    outcomeSamples,
     stoppedCount: stopped,
     quality,
   };
+}
+
+function failureBreakdown(lines) {
+  const result = {};
+  for (const row of lines) {
+    for (const area of ['backend', 'frontend']) {
+      const writer = row.writers?.[area];
+      const total = row.test_failures?.[area];
+      if (!writer || !isCount(total)) continue;
+      const red = row.expected_red?.[area];
+      const key = `${area}:${writer}`;
+      const counts = result[key] ?? { classifiedRuns: 0, expectedRed: 0, unexpected: 0, unclassified: 0 };
+      result[key] = isCount(red) && red <= total
+        ? { ...counts, classifiedRuns: counts.classifiedRuns + 1,
+          expectedRed: counts.expectedRed + red, unexpected: counts.unexpected + total - red }
+        : { ...counts, unclassified: counts.unclassified + total };
+    }
+  }
+  return result;
+}
+
+function sizeSummary(rows) {
+  const measured = rows.map(row => row.usage).filter(usage => validTotal(usage) &&
+    isCount(usage.input) && isCount(usage.cachedInput));
+  const attempts = rows.map(row => row.agent_attempts).filter(isCount);
+  const agents = rows.flatMap(row => Array.isArray(row.agentUsage) ? row.agentUsage : [])
+    .filter(agent => isCount(agent?.total));
+  return {
+    ...summarize(rows),
+    tokens: {
+      count: measured.length,
+      avgCachedInput: mean(measured.map(u => u.cachedInput)),
+      avgUncachedInput: mean(measured.map(u => u.input - u.cachedInput)),
+      avgOutput: mean(measured.map(u => u.output)),
+    },
+    agentAttemptRuns: attempts.length,
+    agentAttempts: attempts.reduce((sum, n) => sum + n, 0),
+    agentSamples: agents.length,
+    avgPerMeasuredAgent: mean(agents.map(a => a.total)),
+    failures: failureBreakdown(rows),
+  };
+}
+
+function bySize(lines) {
+  const sizes = ['small', 'medium', 'cross-stack', 'large'];
+  const groups = Object.groupBy(lines, row => sizes.includes(row.size) ? row.size : 'unknown');
+  return Object.fromEntries(Object.entries(groups).map(([size, rows]) => [size, sizeSummary(rows)]));
+}
+
+function timestamp(value) {
+  const iso = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/;
+  return typeof value === 'string' && iso.test(value) ? Date.parse(value) : NaN;
+}
+
+export function reviewStats(lines, since) {
+  const stats = summarize(lines);
+  const boundary = timestamp(since);
+  if (since !== undefined && !Number.isFinite(boundary)) throw new Error('Invalid --since timestamp.');
+  if (!lines.length) return stats;
+  const report = { ...stats, bySize: bySize(lines) };
+  if (since === undefined) return report;
+  const dated = lines.filter(row => Number.isFinite(timestamp(row.recorded_at)));
+  return { ...report, comparison: {
+    since,
+    before: bySize(dated.filter(row => Date.parse(row.recorded_at) < boundary)),
+    after: bySize(dated.filter(row => Date.parse(row.recorded_at) >= boundary)),
+    undated: lines.length - dated.length,
+  } };
 }
 
 export function readMetrics(path) {
@@ -84,5 +170,12 @@ export function readMetrics(path) {
 }
 
 if (isMain(import.meta.url)) {
-  await runCli(() => ({ body: reviewStats(readMetrics(process.argv[2] ?? '.codex/blueprint/metrics.jsonl')) }));
+  await runCli(() => {
+    const args = process.argv.slice(2);
+    const path = args[0] && !args[0].startsWith('--') ? args.shift() : '.codex/blueprint/metrics.jsonl';
+    if (args.length && (args.length !== 2 || args[0] !== '--since')) {
+      throw new Error('Usage: review-stats.mjs [journal] [--since ISO-timestamp]');
+    }
+    return { body: reviewStats(readMetrics(path), args[1]) };
+  });
 }

@@ -54,11 +54,23 @@ test('workflow templates include the work card gate and Codex result schema', ()
   assert.match(read(`${pluginRoot}/templates/card.md`).trim().split('\n').at(-1), /^AÇIK SORU: /);
   const result = json(`${pluginRoot}/templates/result.example.json`);
   assert.deepEqual(Object.keys(result).sort(), [
-    'card_rejected', 'date', 'design_rounds', 'models', 'outcome', 'questions', 'retries',
+    'agent_attempts', 'card_rejected', 'date', 'design_rounds', 'expected_red', 'models', 'outcome', 'questions', 'retries',
     'size', 'slug', 'test_failures', 'title', 'writers',
   ]);
-  for (const key of ['writers', 'retries', 'test_failures']) {
+  for (const key of ['writers', 'retries', 'test_failures', 'expected_red']) {
     assert.deepEqual(Object.keys(result[key]).sort(), ['backend', 'frontend']);
   }
   assert.deepEqual(Object.values(result.writers), ['codex', 'codex']);
+});
+
+test('all entry points share portable delegation, discovery and verification rules', () => {
+  for (const name of skillNames) {
+    assert.match(read(`${pluginRoot}/skills/${name}/SKILL.md`), /\.\.\/\.\.\/workflow\.md/);
+  }
+  const rules = read(`${pluginRoot}/workflow.md`);
+  for (const term of ['list_agent_models', 'fork_turns="none"', 'Luna', 'Terra', 'Sol', 'Astra',
+    'main agent', 'targeted', 'full suites', 'profile.md', 'failed attempts']) assert.ok(rules.includes(term), term);
+  assert.doesNotMatch(rules, /\/Users\/|kochivo/i);
+  assert.match(read(`${pluginRoot}/skills/feature/SKILL.md`), /expected_red/);
+  assert.match(read(`${pluginRoot}/skills/feature-review/SKILL.md`), /--since/);
 });

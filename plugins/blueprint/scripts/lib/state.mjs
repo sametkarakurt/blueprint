@@ -88,31 +88,54 @@ function isUsage(snapshot) {
     snapshot.total === snapshot.input + snapshot.output;
 }
 
-async function readRollout(path, id) {
+export function tokenBreakdown(usage) {
+  if (!isUsage(usage)) return null;
+  const { cachedInput, input, output, total } = usage;
+  return { cachedInput, uncachedInput: input - cachedInput, output, total };
+}
+
+function directChild(meta, scope) {
+  const spawn = meta?.source?.subagent?.thread_spawn;
+  const created = Date.parse(meta?.timestamp);
+  return spawn?.parent_thread_id === scope.parent && spawn.depth === 1 &&
+    created >= scope.start && created <= scope.end;
+}
+
+async function readRollout(path, id, scope) {
   const source = createReadStream(path, { flags: constants.O_RDONLY | constants.O_NOFOLLOW });
-  let matched = false;
+  let metadata = null;
   let snapshot = null;
   try {
     for await (const line of createInterface({ input: source, crlfDelay: Infinity })) {
+      // Do not scan unrelated transcripts when the first record cannot verify ownership.
+      if (scope && !metadata && !line.includes('"session_meta"')) return null;
       if (!line.includes('"session_meta"') && !line.includes('"token_count"')) continue;
       let entry;
-      try { entry = JSON.parse(line); } catch { continue; } // A running writer may have a partial last line.
-      if (!matched && entry?.type === 'session_meta') {
-        if (entry.payload?.id !== id) return null;
-        matched = true;
+      try { entry = JSON.parse(line); } catch {
+        if (scope && !metadata) return null;
+        continue; // A running writer may have a partial last line.
       }
-      if (matched && entry?.type === 'event_msg' && entry.payload?.type === 'token_count') {
+      if (scope && !metadata && entry?.type !== 'session_meta') return null;
+      if (!metadata && entry?.type === 'session_meta') {
+        metadata = entry.payload;
+        if (!metadata?.id || (id && metadata.id !== id)) return null;
+        if (scope && !directChild(metadata, scope)) return null;
+      }
+      if (metadata && entry?.type === 'event_msg' && entry.payload?.type === 'token_count') {
         snapshot = tokenSnapshot(entry.payload.info) ?? snapshot;
       }
     }
-    return snapshot;
+    if (!scope || !snapshot) return snapshot;
+    const role = metadata.source.subagent.thread_spawn.agent_role;
+    return { id: metadata.id, role: typeof role === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(role)
+      ? role : 'subagent', ...tokenBreakdown(snapshot) };
   } catch (error) {
     if (['ENOENT', 'EACCES', 'EPERM', 'ELOOP'].includes(error.code)) return null;
     throw error;
   } finally { source.destroy(); }
 }
 
-export async function threadUsage(id, env = process.env) {
+function* rolloutFiles(env) {
   const home = env.CODEX_HOME || join(homedir(), '.codex');
   for (const store of ['sessions', 'archived_sessions']) {
     let files;
@@ -121,14 +144,44 @@ export async function threadUsage(id, env = process.env) {
       if (['ENOENT', 'EACCES', 'EPERM'].includes(error.code)) continue;
       throw error;
     }
-    const rollout = files.find((file) => file.isFile() && file.name.startsWith('rollout-') &&
-      file.name.endsWith(`-${id}.jsonl`));
-    if (rollout) {
-      const usage = await readRollout(join(rollout.parentPath, rollout.name), id);
-      if (usage) return usage;
+    for (const file of files) {
+      if (file.isFile() && file.name.startsWith('rollout-') && file.name.endsWith('.jsonl')) yield file;
     }
   }
+}
+
+export async function threadUsage(id, env = process.env) {
+  for (const file of rolloutFiles(env)) {
+    if (!file.name.endsWith(`-${id}.jsonl`)) continue;
+    const usage = await readRollout(join(file.parentPath, file.name), id);
+    if (usage) return usage;
+  }
   return null;
+}
+
+// Only direct children created during this claim can contribute a lifetime snapshot.
+// Never add these counters to the main thread delta or persist session identifiers.
+export async function childUsage(parent, startedAt, attempts, env = process.env) {
+  if (attempts === 0) return [];
+  const start = Date.parse(startedAt);
+  if (!parent || !attempts || !Number.isFinite(start)) return null;
+  const scope = { parent, start, end: Date.now() };
+  const children = new Map();
+  for (const file of rolloutFiles(env)) {
+    if (file.name.endsWith(`-${parent}.jsonl`)) continue;
+    const path = join(file.parentPath, file.name);
+    try {
+      if (lstatSync(path).mtimeMs < start - 1000) continue;
+    } catch (error) {
+      if (['ENOENT', 'EACCES', 'EPERM'].includes(error.code)) continue;
+      throw error;
+    }
+    const child = await readRollout(path, null, scope);
+    if (!child || !file.name.endsWith(`-${child.id}.jsonl`)) continue;
+    const { id, ...counters } = child;
+    children.set(id, counters);
+  }
+  return children.size && children.size <= attempts ? [...children.values()] : null;
 }
 
 export function usageSince(latest, baseline) {

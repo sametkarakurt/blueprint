@@ -55,8 +55,9 @@ async function main(args, root = process.cwd()) {
   if (current) return existingClaim(current, command, slug);
 
   const dir = stateDirectory(root, ['sessions'], true);
+  const startedAt = new Date().toISOString();
   const baseline = command === 'feature' ? await threadUsage(id) : null;
-  if (!publishClaim(dir, id, { command, slug, baseline })) {
+  if (!publishClaim(dir, id, { command, slug, baseline, startedAt })) {
     return existingClaim(readClaim(root, id), command, slug);
   }
   return { body: { status: 'claimed', command, slug } };

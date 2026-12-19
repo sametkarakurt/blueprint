@@ -1,5 +1,5 @@
 # <iş başlığı>
-Tür: <yeni özellik | düzenleme | hata> · Boyut: <küçük | orta | büyük> · Slug: <slug>
+Tür: <yeni özellik | düzenleme | hata> · Boyut: <küçük | orta | ön yüz ve arka yüz | büyük> · Slug: <slug>
 
 ## Tasarım
 - Önce:

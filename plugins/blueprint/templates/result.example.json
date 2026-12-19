@@ -4,11 +4,16 @@
   "size": "medium",
   "design_rounds": 2,
   "questions": 3,
+  "agent_attempts": 0,
   "retries": {
     "backend": 0,
     "frontend": 1
   },
   "test_failures": {
+    "backend": 0,
+    "frontend": 0
+  },
+  "expected_red": {
     "backend": 0,
     "frontend": 0
   },
