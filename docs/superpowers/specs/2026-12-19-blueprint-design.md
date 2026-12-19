@@ -20,7 +20,7 @@ Sorun: Bir iş hem ön yüz hem arka yüz gerektiriyor. Arka yüz az token harc�
 
 **Hedef olmayanlar**
 - Tek bir projeye (ör. Kochivo) özel kurallar. Projeye özgü her şey projenin `.claude/blueprint/` dosyalarında yaşar.
-- Codex veya başka araçlarla çalışmak. Yalnız Claude Code.
+- Codex dışında başka kod yazma araçları. Blueprint Claude Code içinden çalışır; Codex'i yalnız kod yazıcı olarak çağırır (bölüm 5, "Kod yazıcı").
 - Deploy, mağaza yayını, merge. Blueprint en fazla commit ve PR açar, o da onayla.
 - v1'de "hızlı mod" (yalnız riskli madde ve commit onayı). İleride eklenebilir.
 
@@ -37,6 +37,7 @@ Sorun: Bir iş hem ön yüz hem arka yüz gerektiriyor. Arka yüz az token harc�
 - Kullanıcı Claude masaüstü uygulamasının Code sekmesini kullanıyor; hook'lar ve komutlar orada çalışmalı.
 - Projeler tek repo veya birden çok ayrı repo olabilir (ör. Kochivo: API + mobil + web, kök klasör git değil). Blueprint her ikisini desteklemeli.
 - Kullanıcıyla konuşma kullanıcının dilinde (şu an Türkçe) olur.
+- Kod yazımı için Codex CLI kurulu ve giriş yapılmış olmalı (kullanıcıda var: codex-cli 0.141.0). Yoksa Blueprint bunu bir kez söyler ve kodu Claude yazar; Codex zorunlu değildir.
 
 ## 4. Değerlendirilen yaklaşımlar
 
@@ -62,10 +63,21 @@ Orkestratör, komutun çalıştığı ana sohbette çalışır. Komut dosyasınd
 |---|---|---|---|---|
 | `scout` | Haiku | Kod arama, mevcut durumu çıkarma | Soru + profile.md | `dosya:satır` listesi + en fazla birkaç cümle |
 | `ui-designer` | Sonnet | HTML taslak seçenekleri üretme | Davranış özeti, design-notes.md, referanslar | `mock.html` + seçenek açıklamaları |
-| `backend-dev` | Sonnet | Kontratı ve arka yüz planını uygulama, testleri | İş kartı + profile.md | Sabit formatta ≤20 satır rapor |
-| `frontend-dev` | Sonnet | Onaylı taslağı ve kontratı uygulama | İş kartı + onaylı taslak + profile.md + design-notes.md | Sabit formatta ≤20 satır rapor |
+| `backend-dev` | Sonnet | Kontratı ve arka yüz planını uygulatma (önce Codex, sonra kendisi), testleri ve kontrolü | İş kartı + profile.md | Sabit formatta ≤20 satır rapor |
+| `frontend-dev` | Sonnet | Onaylı taslağı ve kontratı uygulatma (önce Codex, sonra kendisi), testleri ve kontrolü | İş kartı + onaylı taslak + profile.md + design-notes.md | Sabit formatta ≤20 satır rapor |
 
 Agent'lar sohbet geçmişini görmez; yalnız listelenen girdileri alır. Raporlarında kod veya diff döndürmez.
+
+### Kod yazıcı: önce Codex, limiti dolunca Claude
+
+- `backend-dev` ve `frontend-dev` kodu ilk tercih olarak **Codex'e yazdırır**. İş kartı sohbet geçmişi olmadan anlaşılacak şekilde yazıldığı için Codex'e doğrudan verilir (kontrat, taslak açıklaması, dokunulacak yerler, testler, profile.md'deki kurallar).
+- Codex doğrudan `codex exec` ile, ilgili reponun klasöründe ve yazma izniyle çağrılır (*benim kararım*: Codex plugin'inin iç script'ine bağlanılmaz, o plugin güncellenince Blueprint bozulmasın diye).
+- **Limit dolarsa** (Codex kullanım/limit hatası döndürürse) aynı agent devralır ve kodu Claude yazar.
+- **Yarıda kalan iş:** Codex işin ortasında durursa Claude baştan başlamaz; mevcut değişikliklere (git diff) bakar, kalan kısmı tamamlar.
+- **Limit hatırlanır:** limit durumu ve (Codex bildiriyorsa) sıfırlanma zamanı `~/.claude/blueprint/codex-status.json` dosyasına yazılır. O zamana kadar işler Codex'i denemeden doğrudan Claude ile başlar. Sıfırlanma zamanı bilinmiyorsa makul bir bekleme süresinden sonra (uygulayıcıya bırakılır) tekrar denenir.
+- **Kontrol her zaman Claude'da:** kodu kim yazarsa yazsın agent testleri çalıştırır, kontrata uyumu tip kontrolüyle doğrular, riskli dosyalara (yetki, migration, kişisel veri) kısaca bakar. Bütün kodu satır satır okumaz. Test kalırsa düzeltmeyi önce Codex'ten ister (limit varsa Claude düzeltir); "iki denemede düzelmezse dur" kuralı geçerlidir.
+- **Paralellik:** iki Codex işi (arka yüz ve ön yüz) paralel çalışabiliyorsa paralel, çalışamıyorsa önce arka yüz sonra ön yüz (bkz. bölüm 12).
+- Orkestratör, `scout` ve `ui-designer` Claude'da kalır; taslaklar kod değil tasarım kararıdır.
 
 ### Hook'lar
 - **Oturum kilidi** (`UserPromptSubmit`): bölüm 9.
@@ -158,9 +170,9 @@ Amaç: projenin bütün detaylarını çıkarmak, **açık madde: 0** olana kada
 
 ## 10. Ölçüm ve kendini geliştirme
 
-**Ölçüm (her feature sonunda, otomatik)** — token sayıları modelin tahmini değil; hook, oturum kayıt dosyasındaki (transcript) kullanım verisinden toplar. `metrics.jsonl` satırı: iş adı, boyut, adım/agent başına token, tasarım tur sayısı, soru sayısı, yeniden deneme sayısı, test hataları, kart reddedildi mi, sonuç (bitti/takıldı), kullanılan modeller, tarih, plugin sürümü (git SHA).
+**Ölçüm (her feature sonunda, otomatik)** — token sayıları modelin tahmini değil; hook, oturum kayıt dosyasındaki (transcript) kullanım verisinden toplar. `metrics.jsonl` satırı: iş adı, boyut, adım/agent başına token, adım başına kod yazıcı (codex / claude / codex→claude devri), tasarım tur sayısı, soru sayısı, yeniden deneme sayısı, test hataları, kart reddedildi mi, sonuç (bitti/takıldı), kullanılan modeller, tarih, plugin sürümü (git SHA).
 
-**Analiz (`/blueprint:feature-review`)** — her 5 işte bir önerilir, elle de çalışır. Desen bulur (ör. scout'un hep aynı aramayı yapması, tasarımın hep aynı noktada uzaması, bir agent'ın uzun çıktı okuması) ve her biri için somut öneri üretir: hangi dosyaya (proje notları veya plugin talimatı) ne eklenecek, beklenen tasarruf.
+**Analiz (`/blueprint:feature-review`)** — her 5 işte bir önerilir, elle de çalışır. Desen bulur (ör. Codex'in belirli bir alanda — ör. ön yüz — Claude'a göre daha çok yeniden deneme veya test hatası üretmesi; bu durumda o alanı doğrudan Claude'a vermeyi önerir; scout'un hep aynı aramayı yapması, tasarımın hep aynı noktada uzaması, bir agent'ın uzun çıktı okuması) ve her biri için somut öneri üretir: hangi dosyaya (proje notları veya plugin talimatı) ne eklenecek, beklenen tasarruf.
 
 **İyileştirme** — öneriler kullanıcı onayıyla uygulanır, asla otomatik değil. Plugin talimat değişiklikleri plugin reposunda commit edilir, geri alınabilir.
 
@@ -182,11 +194,14 @@ Amaç: projenin bütün detaylarını çıkarmak, **açık madde: 0** olana kada
 2. Hook, transcript'ten alt agent'ların kullanımını ayrı ayrı okuyabiliyor mu? Olmazsa: en az iş başına toplam token kaydedilir.
 3. Plugin komut dosyasında model sabitlenebiliyor mu? Olmazsa: orkestratör kullanıcıya Sonnet önerir.
 4. `/clear` gerçekten yeni session id üretiyor mu?
+5. Codex limit dolduğunda hangi hatayı/çıkış kodunu veriyor, sıfırlanma zamanını bildiriyor mu? Bildirmiyorsa sabit bekleme süresi kullanılır.
+6. İki `codex exec` işi aynı anda (farklı repolarda / klasörlerde) sorunsuz çalışıyor mu? Olmazsa sırayla çalışır.
 
 ## 13. Uygulayıcıya bırakılanlar
 
 - Dosyaların iç formatları (card.md şablonu, rapor formatı, metrics alanlarının adları) — bu belgedeki içerikle.
 - Hook ve script dili (bash / node / python).
+- Codex'e verilecek talimatın tam biçimi ve `codex exec` parametreleri.
 - Agent talimatlarının dili (kullanıcıya dönen metin kullanıcının dilinde olmak şartıyla).
 - HTML taslakların teknik yapısı (tek dosya, harici bağımlılık yok tercih edilir).
 - Yerel marketplace kurulum adımları ve README.
@@ -197,3 +212,4 @@ Amaç: projenin bütün detaylarını çıkarmak, **açık madde: 0** olana kada
 - Kochivo'da ön yüz + arka yüz içeren bir feature, iki-üç onayla, takılmadan biter; testler geçer; rapor token kullanımını gösterir.
 - Aynı sohbette ikinci `/blueprint:feature` engellenir.
 - `/blueprint:feature-review` en az bir veriye dayalı öneri üretir.
+- Codex kullanılabilirken kodu Codex yazar; Codex limiti dolu (veya Codex yok) iken aynı feature Claude ile kesintisiz biter ve rapor kodu kimin yazdığını gösterir.
