@@ -1,0 +1,14 @@
+{
+  "slug": "meal-weekly-summary",
+  "title": "Öğün geçmişine haftalık özet",
+  "size": "medium",
+  "design_rounds": 2,
+  "questions": 3,
+  "retries": 1,
+  "test_failures": 0,
+  "card_rejected": false,
+  "outcome": "done",
+  "writers": { "backend": "codex", "frontend": "codex→claude" },
+  "models": ["claude-sonnet-5-5", "claude-haiku-5-5", "codex"],
+  "date": "2026-12-19"
+}

@@ -65,3 +65,28 @@ test('every ${CLAUDE_PLUGIN_ROOT} path referenced exists', () => {
     }
   }
 });
+
+test('templates exist', () => {
+  for (const t of ['profile.md', 'design-notes.md', 'card.md', 'codex-prompt.md', 'agent-report.md', 'result.example.json']) {
+    assert.ok(existsSync(join(root, 'templates', t)), `templates/${t} missing`);
+  }
+});
+
+test('card template ends with the open-question gate', () => {
+  const text = readFileSync(join(root, 'templates/card.md'), 'utf8').trim();
+  assert.match(text.split('\n').at(-1), /^AÇIK SORU: /);
+});
+
+test('result example has exactly the metrics schema keys', () => {
+  const r = json('templates/result.example.json');
+  assert.deepEqual(Object.keys(r).sort(), ['card_rejected', 'date', 'design_rounds', 'models', 'outcome', 'questions',
+    'retries', 'size', 'slug', 'test_failures', 'title', 'writers'].sort());
+  assert.deepEqual(Object.keys(r.writers).sort(), ['backend', 'frontend']);
+});
+
+test('codex prompt template has all placeholders', () => {
+  const text = readFileSync(join(root, 'templates/codex-prompt.md'), 'utf8');
+  for (const p of ['{{ROLE}}', '{{CARD}}', '{{PROFILE_RULES}}', '{{MOCK_DESCRIPTION}}', '{{REPO_DIR}}']) {
+    assert.ok(text.includes(p), `missing ${p}`);
+  }
+});
