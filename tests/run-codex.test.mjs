@@ -73,6 +73,23 @@ test('BLUEPRINT_CODEX_MODEL is passed as -m', () => {
   assert.match(readFileSync(marker, 'utf8'), /^exec -m gpt-x /);
 });
 
+test('test output mentioning 429 or 401 is an ordinary failure, not a limit', () => {
+  const r = run('noisy-fail');
+  assert.equal(r.status, 1);
+  assert.equal(existsSync(join(home, 'codex-status.json')), false);
+});
+
+test('a run past the timeout exits 5', () => {
+  const r = spawnSync(process.execPath, [join(root, 'scripts/run-codex.mjs'),
+    '--cd', work, '--prompt-file', join(work, 'prompt.md'), '--out', join(work, 'out.md')], {
+    encoding: 'utf8',
+    env: { ...process.env, BLUEPRINT_HOME: home, BLUEPRINT_CODEX_BIN: join(root, 'tests/fixtures/fake-codex.mjs'),
+      FAKE_MODE: 'slow', BLUEPRINT_CODEX_TIMEOUT_MS: '500' },
+  });
+  assert.equal(r.status, 5);
+  assert.match(r.stdout, /^TIMEOUT/);
+});
+
 test('other failures exit 1 with the tail of the output', () => {
   const r = run('crash');
   assert.equal(r.status, 1);

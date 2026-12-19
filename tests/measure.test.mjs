@@ -71,3 +71,24 @@ test('record appends a metrics line even when an existing line is corrupt', () =
   assert.equal(rec.usage.total, 4233);
   assert.ok('plugin_sha' in rec);
 });
+
+test('sumUsage counts a message split over several lines once', () => {
+  const u = sumUsage(join(fx, 'split.jsonl'));
+  assert.equal(u.total, 116 + 55);
+});
+
+test('record and summarize accept --root instead of the working directory', () => {
+  const bp = join(cwd, '.claude/blueprint');
+  mkdirSync(join(bp, 'features/y'), { recursive: true });
+  writeFileSync(join(bp, 'current-session.json'), JSON.stringify({ session_id: 'S', transcript_path: join(fx, 'main.jsonl') }));
+  writeFileSync(join(bp, 'features/y/result.json'), JSON.stringify({ slug: 'y' }));
+  const other = mkdtempSync(join(tmpdir(), 'bp-other-'));
+  const r = spawnSync(process.execPath, [join(root, 'scripts/measure.mjs'), 'record', '--root', cwd, '--result', 'features/y/result.json'],
+    { cwd: other, encoding: 'utf8' });
+  assert.equal(r.status, 0);
+  const rec = JSON.parse(readFileSync(join(bp, 'metrics.jsonl'), 'utf8').trim());
+  assert.equal(rec.slug, 'y');
+  assert.equal(rec.usage.total, 4233);
+  const s = spawnSync(process.execPath, [join(root, 'scripts/measure.mjs'), 'summarize', '--root', cwd], { cwd: other, encoding: 'utf8' });
+  assert.equal(JSON.parse(s.stdout).total, 4233);
+});

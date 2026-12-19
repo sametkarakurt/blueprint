@@ -3,7 +3,7 @@ import { blueprintHome, readJson, writeJson } from './state.mjs';
 
 export const DEFAULT_BACKOFF_MINUTES = 60;
 
-const LIMIT_RE = /usage limit|usage_limit_reached|rate_limit_reached|rate limit|too many requests|\b429\b|credits_depleted/i;
+const LIMIT_RE = /usage limit|usage_limit_reached|rate_limit_reached|rate limit|too many requests|credits_depleted/i;
 const IN_RE = /try again in (\d+)\s*(hours?|hrs?|h|minutes?|mins?|m)\b/i;
 const AT_RE = /try again at (\d{1,2}):(\d{2})\s*(AM|PM)?/i;
 
@@ -27,8 +27,17 @@ export function markLimited(now, resetAt) {
   return until;
 }
 
+// Only Codex's own error lines count: its output also contains the session log
+// (test output, source code), which can mention 429, "rate limit" or 401.
+export function errorLines(output) {
+  return String(output ?? '')
+    .split('\n')
+    .filter((l) => /^\s*error\b/i.test(l) || l.includes('"type":"error"'))
+    .join('\n');
+}
+
 export function detectLimit(output, now = new Date()) {
-  const text = String(output ?? '');
+  const text = errorLines(output);
   if (!LIMIT_RE.test(text)) return { limited: false, resetAt: null };
   const inM = text.match(IN_RE);
   if (inM) {

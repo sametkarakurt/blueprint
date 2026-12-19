@@ -82,11 +82,13 @@ test('result example has exactly the metrics schema keys', () => {
   assert.deepEqual(Object.keys(r).sort(), ['card_rejected', 'date', 'design_rounds', 'models', 'outcome', 'questions',
     'retries', 'size', 'slug', 'test_failures', 'title', 'writers'].sort());
   assert.deepEqual(Object.keys(r.writers).sort(), ['backend', 'frontend']);
+  assert.deepEqual(Object.keys(r.retries).sort(), ['backend', 'frontend']);
+  assert.deepEqual(Object.keys(r.test_failures).sort(), ['backend', 'frontend']);
 });
 
 test('codex prompt template has all placeholders', () => {
   const text = readFileSync(join(root, 'templates/codex-prompt.md'), 'utf8');
-  for (const p of ['{{ROLE}}', '{{CARD}}', '{{PROFILE_RULES}}', '{{MOCK_DESCRIPTION}}', '{{REPO_DIR}}']) {
+  for (const p of ['{{ROLE}}', '{{CARD}}', '{{PROFILE_RULES}}', '{{MOCK_DESCRIPTION}}', '{{REPO_DIR}}', '{{BACKEND_READY}}']) {
     assert.ok(text.includes(p), `missing ${p}`);
   }
 });

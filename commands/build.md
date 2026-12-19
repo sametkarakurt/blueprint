@@ -11,7 +11,8 @@ The goal: every item of the checklist below ends as known. Finish only when open
 
 ## Files
 - Output: `.claude/blueprint/profile.md` and `.claude/blueprint/design-notes.md` in the current working directory.
-- Templates: `${CLAUDE_PLUGIN_ROOT}/templates/profile.md`, `${CLAUDE_PLUGIN_ROOT}/templates/design-notes.md`. Keep their headings. Limits: profile ≤ ~150 lines, design notes ≤ ~200 lines; compress wording if longer.
+- `PLUGIN_ROOT`: `${CLAUDE_PLUGIN_ROOT}` if it was expanded to a path; otherwise run `ls -dt ~/.claude/plugins/cache/blueprint/blueprint/*/ | head -1`.
+- Templates: `<PLUGIN_ROOT>/templates/profile.md`, `<PLUGIN_ROOT>/templates/design-notes.md`. Keep their headings. Limits: profile ≤ ~150 lines, design notes ≤ ~200 lines; compress wording if longer.
 - If both files already exist: update mode. Re-scan, keep the user's earlier decisions, ask only about items that changed or are still open.
 
 ## Steps

@@ -2,17 +2,28 @@
 // Real token usage from Claude Code transcripts.
 //   measure.mjs summarize                 -> JSON {main, agents, total} for the current blueprint session
 //   measure.mjs record --result <file>    -> appends result + usage to .claude/blueprint/metrics.jsonl
+//   --root <project dir> overrides the working directory; a relative --result is read from <root>/.claude/blueprint/
 import { readFileSync, readdirSync, appendFileSync, mkdirSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { readJson, isMain } from './lib/state.mjs';
 
 const empty = () => ({ input: 0, cacheWrite: 0, cacheRead: 0, output: 0, total: 0, byModel: {} });
 
+// Claude Code writes one transcript line per content block, repeating the same usage.
+// Count each (message.id, requestId) once.
+const seenKey = Symbol('seen');
+
 function addLine(acc, d) {
   const u = d?.message?.usage;
   if (d?.type !== 'assistant' || !u) return;
+  if (d.message.id) {
+    const key = `${d.message.id}|${d.requestId ?? ''}`;
+    acc[seenKey] ??= new Set();
+    if (acc[seenKey].has(key)) return;
+    acc[seenKey].add(key);
+  }
   const parts = [u.input_tokens, u.cache_creation_input_tokens, u.cache_read_input_tokens, u.output_tokens].map((n) => Number(n) || 0);
   acc.input += parts[0];
   acc.cacheWrite += parts[1];
@@ -66,12 +77,14 @@ function pluginSha() {
 
 export function main(argv, cwd = process.cwd()) {
   const [cmd, ...rest] = argv;
+  const rootIdx = rest.indexOf('--root');
+  if (rootIdx >= 0) cwd = resolve(rest[rootIdx + 1]);
   const session = currentSession(cwd);
   const usage = session?.transcript_path ? sessionUsage(session.transcript_path) : null;
   if (cmd === 'summarize') return usage ?? { error: 'no-session' };
   if (cmd === 'record') {
     const resultPath = rest[rest.indexOf('--result') + 1];
-    const result = readJson(resultPath, {});
+    const result = readJson(resolve(cwd, '.claude', 'blueprint', resultPath ?? ''), {});
     const line = { ...result, session_id: session?.session_id ?? null, usage, plugin_sha: pluginSha() };
     const metrics = join(cwd, '.claude', 'blueprint', 'metrics.jsonl');
     mkdirSync(dirname(metrics), { recursive: true });

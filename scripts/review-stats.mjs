@@ -16,7 +16,13 @@ export function reviewStats(lines) {
   if (!lines.length) return { count: 0 };
   const steps = {};
   const totals = [];
-  const byWriter = { lines: { codex: 0, claude: 0, mixed: 0 }, retries: { codex: 0, claude: 0, mixed: 0 }, fails: { codex: 0, claude: 0, mixed: 0 } };
+  const quality = {};
+  const addQ = (key, retries, fails) => {
+    const q = (quality[key] ??= { count: 0, retries: 0, testFailures: 0 });
+    q.count++;
+    q.retries += Number(retries) || 0;
+    q.testFailures += Number(fails) || 0;
+  };
   let rounds = 0;
   let stopped = 0;
   const add = (k, v) => (steps[k] ??= []).push(v);
@@ -28,10 +34,14 @@ export function reviewStats(lines) {
     }
     rounds += Number(l.design_rounds) || 0;
     if (l.outcome === 'stopped') stopped++;
-    const w = writerOf(l.writers);
-    byWriter.lines[w]++;
-    byWriter.retries[w] += Number(l.retries) || 0;
-    byWriter.fails[w] += Number(l.test_failures) || 0;
+    if (l.retries && typeof l.retries === 'object') {
+      for (const role of ['backend', 'frontend']) {
+        const w = l.writers?.[role];
+        if (w) addQ(`${role}:${w}`, l.retries[role], l.test_failures?.[role]);
+      }
+    } else {
+      addQ(`all:${writerOf(l.writers)}`, l.retries, l.test_failures);
+    }
   }
   const avg = (a) => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : 0);
   const avgByStep = Object.fromEntries(Object.entries(steps).map(([k, v]) => [k, avg(v)]));
@@ -43,9 +53,7 @@ export function reviewStats(lines) {
     topStep,
     avgDesignRounds: round2(rounds / lines.length),
     stoppedCount: stopped,
-    linesByWriter: byWriter.lines,
-    retriesByWriter: byWriter.retries,
-    testFailuresByWriter: byWriter.fails,
+    quality,
   };
 }
 

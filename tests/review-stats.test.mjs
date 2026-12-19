@@ -11,13 +11,16 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const usage = (main, agents) => ({ main: { total: main }, agents,
   total: main + Object.values(agents ?? {}).reduce((a, b) => a + b.total, 0) });
 const lines = [
-  { design_rounds: 2, retries: 0, test_failures: 0, outcome: 'done', writers: { backend: 'codex', frontend: 'codex' },
+  { design_rounds: 2, retries: { backend: 0, frontend: 1 }, test_failures: { backend: 0, frontend: 2 }, outcome: 'done',
+    writers: { backend: 'codex', frontend: 'codex' },
     usage: usage(600, { 'blueprint:scout': { total: 100 }, 'blueprint:backend-dev': { total: 300 } }) },
-  { design_rounds: 4, retries: 2, test_failures: 1, outcome: 'stopped', writers: { backend: null, frontend: 'claude' },
+  { design_rounds: 4, retries: { backend: 0, frontend: 2 }, test_failures: { backend: 0, frontend: 1 }, outcome: 'stopped',
+    writers: { backend: null, frontend: 'claude' },
     usage: usage(1000, { 'blueprint:scout': { total: 200 }, 'blueprint:frontend-dev': { total: 800 } }) },
-  { design_rounds: 0, retries: 1, test_failures: 0, outcome: 'done', writers: { backend: 'codex', frontend: 'codex→claude' },
-    usage: usage(1500, null) },
-  { design_rounds: 1, retries: 0, test_failures: 2, outcome: 'done', writers: { backend: 'codex', frontend: 'codex' }, usage: null },
+  { design_rounds: 0, retries: { backend: 1, frontend: 0 }, test_failures: { backend: 0, frontend: 0 }, outcome: 'done',
+    writers: { backend: 'codex', frontend: 'codex→claude' }, usage: usage(1500, null) },
+  { design_rounds: 1, retries: { backend: 0, frontend: 0 }, test_failures: { backend: 2, frontend: 0 }, outcome: 'done',
+    writers: { backend: 'codex', frontend: 'codex' }, usage: null },
 ];
 
 test('reviewStats averages tokens per step and finds the top step', () => {
@@ -30,11 +33,19 @@ test('reviewStats averages tokens per step and finds the top step', () => {
   assert.equal(s.stoppedCount, 1);
 });
 
-test('reviewStats groups quality by who wrote the code', () => {
+test('reviewStats compares Codex and Claude per area', () => {
   const s = reviewStats(lines);
-  assert.deepEqual(s.linesByWriter, { codex: 2, claude: 1, mixed: 1 });
-  assert.deepEqual(s.retriesByWriter, { codex: 0, claude: 2, mixed: 1 });
-  assert.deepEqual(s.testFailuresByWriter, { codex: 2, claude: 1, mixed: 0 });
+  assert.deepEqual(s.quality, {
+    'backend:codex': { count: 3, retries: 1, testFailures: 2 },
+    'frontend:codex': { count: 2, retries: 1, testFailures: 2 },
+    'frontend:claude': { count: 1, retries: 2, testFailures: 1 },
+    'frontend:codex→claude': { count: 1, retries: 0, testFailures: 0 },
+  });
+});
+
+test('reviewStats reads old lines with a single retries number as area "all"', () => {
+  const s = reviewStats([{ retries: 3, test_failures: 1, writers: { backend: 'codex', frontend: null } }]);
+  assert.deepEqual(s.quality, { 'all:codex': { count: 1, retries: 3, testFailures: 1 } });
 });
 
 test('reviewStats of nothing is count 0', () => {
