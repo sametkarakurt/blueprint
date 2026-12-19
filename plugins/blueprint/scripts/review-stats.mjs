@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Aggregates Blueprint feature observations for the Codex review skill.
+// Aggregates Blueprint feature observations for both Blueprint runtimes.
 import { readFileSync } from 'node:fs';
+import { claudeBreakdown } from './lib/metrics.mjs';
 import { isMain, runCli } from './lib/state.mjs';
 
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -18,6 +19,7 @@ const mean = numbers => numbers.length
 
 function validTotal(usage) {
   if (!isCount(usage?.total)) return false;
+  if (usage.main && 'cacheRead' in usage.main) return claudeBreakdown(usage) !== null;
   if (!('input' in usage || 'output' in usage)) return true;
   return isCount(usage.input) && isCount(usage.output) && usage.input + usage.output === usage.total &&
     (usage.cachedInput == null || (isCount(usage.cachedInput) && usage.cachedInput <= usage.input));
@@ -98,8 +100,11 @@ function failureBreakdown(lines) {
 }
 
 function sizeSummary(rows) {
-  const measured = rows.map(row => row.usage).filter(usage => validTotal(usage) &&
-    isCount(usage.input) && isCount(usage.cachedInput));
+  const measured = rows.map(row => row.usage).filter(validTotal).map(usage => {
+    if (usage.main) return claudeBreakdown(usage);
+    if (!isCount(usage.input) || !isCount(usage.cachedInput)) return null;
+    return { ...usage, uncachedInput: usage.input - usage.cachedInput };
+  }).filter(Boolean);
   const attempts = rows.map(row => row.agent_attempts).filter(isCount);
   const agents = rows.flatMap(row => Array.isArray(row.agentUsage) ? row.agentUsage : [])
     .filter(agent => isCount(agent?.total));
@@ -108,7 +113,7 @@ function sizeSummary(rows) {
     tokens: {
       count: measured.length,
       avgCachedInput: mean(measured.map(u => u.cachedInput)),
-      avgUncachedInput: mean(measured.map(u => u.input - u.cachedInput)),
+      avgUncachedInput: mean(measured.map(u => u.uncachedInput)),
       avgOutput: mean(measured.map(u => u.output)),
     },
     agentAttemptRuns: attempts.length,
@@ -161,21 +166,22 @@ export function readMetrics(path) {
     if (observation === null || typeof observation !== 'object' || Array.isArray(observation)) continue;
 
     // Retries and same-thread follow-ups revise the observation without rewriting the journal.
-    const key = observation.runtime === 'codex' && typeof observation.slug === 'string'
-      ? JSON.stringify([observation.session_id ?? null, observation.slug])
+    const key = ['claude', 'codex'].includes(observation.runtime) &&
+      typeof observation.session_id === 'string' && observation.session_id && typeof observation.slug === 'string'
+      ? JSON.stringify([observation.runtime, observation.session_id ?? null, observation.slug])
       : index;
     observations.set(key, observation);
   }
   return [...observations.values()];
 }
 
-if (isMain(import.meta.url)) {
-  await runCli(() => {
-    const args = process.argv.slice(2);
-    const path = args[0] && !args[0].startsWith('--') ? args.shift() : '.codex/blueprint/metrics.jsonl';
-    if (args.length && (args.length !== 2 || args[0] !== '--since')) {
-      throw new Error('Usage: review-stats.mjs [journal] [--since ISO-timestamp]');
-    }
-    return { body: reviewStats(readMetrics(path), args[1]) };
-  });
+export function reviewCli(defaultPath) {
+  const args = process.argv.slice(2);
+  const path = args[0] && !args[0].startsWith('--') ? args.shift() : defaultPath;
+  if (args.length && (args.length !== 2 || args[0] !== '--since')) {
+    throw new Error('Usage: review-stats.mjs [journal] [--since ISO-timestamp]');
+  }
+  return { body: reviewStats(readMetrics(path), args[1]) };
 }
+
+if (isMain(import.meta.url)) await runCli(() => reviewCli('.codex/blueprint/metrics.jsonl'));

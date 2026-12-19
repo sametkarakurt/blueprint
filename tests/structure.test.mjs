@@ -36,7 +36,7 @@ test('the Codex marketplace resolves the Blueprint manifest and all three skills
 
 test('only the active Codex session can write code through Blueprint', () => {
   const legacyPaths = [
-    '.claude-plugin', 'commands', 'hooks',
+    ...['.claude-plugin', 'commands', 'hooks'].map(dir => `${pluginRoot}/${dir}`),
     `${pluginRoot}/scripts/run-codex.mjs`, `${pluginRoot}/scripts/lib/codex-status.mjs`,
   ];
   for (const path of legacyPaths) {

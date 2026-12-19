@@ -16,9 +16,10 @@ export function threadId(env = process.env) {
   return id;
 }
 
-export function stateDirectory(root, parts = [], create = false) {
+export function stateDirectory(root, parts = [], create = false, host = 'codex') {
+  if (!['claude', 'codex'].includes(host)) throw new Error('Unknown Blueprint runtime.');
   let path = realpathSync(root);
-  for (const part of ['.codex', 'blueprint', ...parts]) {
+  for (const part of ['.' + host, 'blueprint', ...parts]) {
     path = join(path, part);
     if (create) {
       try { mkdirSync(path, { mode: 0o700 }); }

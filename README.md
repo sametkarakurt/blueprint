@@ -1,10 +1,25 @@
 # Blueprint
 
-Blueprint, Codex için projeden bağımsız bir geliştirme eklentisi. Önce projenin kurallarını çıkarır. Ekran değişikliklerinde seçenekleri HTML taslakta gösterir. Orta ve büyük işlerde kapsam ve tasarım onaylandıktan sonra uygulama, test ve doğrulama aynı Codex sohbetinde yürür.
+Blueprint, Codex ve Claude Code için projeden bağımsız bir geliştirme eklentisi. Önce projenin kurallarını çıkarır. Ekran değişikliklerinde seçenekleri HTML taslakta gösterir. Orta ve büyük işlerde kapsam ve tasarım onaylandıktan sonra uygulama, test ve doğrulama aynı sohbette yürür.
 
 ## Kurulum
 
-Codex Desktop veya Codex CLI ve Node.js 22 veya üzeri gerekir. Yerel Blueprint deposunu Codex'e ekle:
+Her iki çalışma ortamı da Node.js 22 veya üzerini gerektirir.
+
+### Claude Code
+
+Bu depodaki `.claude-plugin/marketplace.json` kök dizini paketler. Yerel kurulum için Claude Code içinde eklenti kaynağı olarak bu çalışma kopyasını ekle.
+
+```text
+/plugin marketplace add /path/to/blueprint
+/plugin install blueprint@blueprint
+```
+
+Claude Code komutları `/blueprint:build`, `/blueprint:feature` ve `/blueprint:feature-review` biçimindedir. Komutlar `.claude/blueprint/` altındaki proje kayıtlarını kullanır. Aynı isimli bir marketplace kuruluysa kaynağını doğrula.
+
+### Codex
+
+Codex Desktop veya Codex CLI kullanabilirsin. Yerel Blueprint deposunu Codex'e ekle:
 
 ```sh
 codex plugin marketplace add /path/to/blueprint
@@ -13,7 +28,7 @@ codex plugin add blueprint@blueprint-local
 
 Yeni bir Codex sohbeti aç. Desktop kullanıyorsan uygulamayı yeniden açıp **Skills** bölümünde Blueprint'i seç. CLI'da skill'i `$` ile çağırabilir veya `/skills` menüsünden seçebilirsin.
 
-## Kullanım
+## Codex komutları
 
 | Skill | Ne yapar |
 | --- | --- |
@@ -27,26 +42,23 @@ Her yeni Build veya Feature için ayrı sohbet aç. Aynı işle ilgili düzeltme
 
 Üç komut da [ortak kuralları](plugins/blueprint/workflow.md) kullanır. Mevcut proje profillerini yeniden oluşturmak gerekmez. Daha sıkı proje ve ortam kuralları korunur.
 
-| İş kapsamı | Ana ajan dahil üst sınır |
-| --- | ---: |
-| Küçük, yerel değişiklik | 1 |
-| Tek uygulama veya servis | 2 |
-| İstemci ve sunucuda birlikte değişiklik | 3 |
-| Birden fazla sistemi etkileyen mimari değişiklik | 4 |
+Ajan sınırları ve model tercihleri için tek kaynak `plugins/blueprint/workflow.md` dosyasıdır. Claude paketi bu dosyayı depo kökünden, Codex paketi kendi kökünden okur. İki ortam da aynı ölçüm doğrulamasını ve karşılaştırma kodunu kullanır. Kurulu kopyalar güncellenirken her iki paketi aynı kaynak sürümünden yenile.
 
-Her iş tek ajanla başlar. Başarısız başlatmalar ve tamamlanan ajanlar da sınıra dahildir. Sınırlar iş akışı talimatıdır. Alt ajan gerekirse hesapta kullanılabilen modeller kontrol edilir. Basit işler için Luna, görsel doğrulama için Terra, geliştirme ve inceleme için Sol, istisnai karmaşık işler için Astra tercih edilir. Ana model korunur. Alt ajana yalnızca gerekli dosya yolları, kararlar ve görev bilgileri aktarılır.
+Her iş tek ajanla başlar. Sınırlar iş akışı talimatıdır. Claude uzmanlarının model alanları varsayılan seçimlerdir. Yetkili bir görev için izin verilen model doğrulanamazsa ana ajan devam eder. Claude üzerinden harici Codex çalıştırılması kullanıcının açık isteğine bağlıdır ve ajan sınırına dahildir.
 
 Build ve Feature geçerli proje bilgisini tekrar kullanır. Geliştirme sırasında hedefli testler, teslimden önce ilgili tüm zorunlu doğrulamalar çalıştırılır.
 
 ## Proje dosyaları
 
-Blueprint, proje profiline ve tasarım notlarına ek olarak iş kartlarını, taslakları ve sonuçları proje kökündeki `.codex/blueprint/` altında tutar. İlk Build, önceki sürümden kalmış `.claude/blueprint/profile.md` ve `design-notes.md` dosyalarındaki kararları kullanabilir.
+Codex sürümü proje profiline ve tasarım notlarına ek olarak iş kartlarını, taslakları ve sonuçları proje kökündeki `.codex/blueprint/` altında tutar. İlk Build, önceki sürümden kalmış `.claude/blueprint/profile.md` ve `design-notes.md` dosyalarındaki kararları kullanabilir.
 
 Sonuç raporu, yerel Codex sayaçlarına erişebildiğinde işin oturuma kaydedildiği an ile sonuç kaydı arasındaki token farkını gösterir. Sayaç kullanılamıyorsa test ve iş sonucunu yine kaydeder. Önceki sürümün iş verileri Feature Review'da ayrı bir veri kaynağı olarak incelenebilir.
 
-Feature, önbellekten gelen girdiyi, diğer girdiyi ve çıktıyı ayırır. Yalnızca çalışma sırasında açıldığı ve ana sohbete bağlı olduğu doğrulanabilen alt ajanları ayrıca raporlar. Bu değerler ana sohbetin toplamına eklenmez. Eksik ölçümler ortalamaya katılmaz. Token sayılarından fatura tutarı çıkarılmaz.
+Codex Feature, önbellekten gelen girdiyi, diğer girdiyi ve çıktıyı ayırır. Yalnızca çalışma sırasında açıldığı ve ana sohbete bağlı olduğu doğrulanabilen alt ajanları ayrıca raporlar. Bu değerler ana sohbetin toplamına eklenmez. Eksik ölçümler ortalamaya katılmaz. Token sayılarından fatura tutarı çıkarılmaz.
 
-Feature Review aynı kapsamdaki işleri karşılaştırır. Beklenen TDD hatalarını, beklenmedik hataları ve eski sınıflandırılmamış hataları ayrı gösterir. Son uygulanan değişikliğin öncesini ve sonrasını elle incelemek için proje kökünde eklenti yolunu ve zaman damgasını uyarlayarak çalıştırabilirsin.
+Claude Code, komutun başladığı andan itibaren aynı oturuma ait ölçülebilen ana sohbet ve alt ajan tüketimini birlikte raporlar. Önbellek yazımları yeni girdiye dahildir. Dışarıdan çalıştırılan Codex işlemleri bu toplama girmez. Aynı proje içindeki farklı sohbetlerin kayıtları oturum kimliğine göre ayrılır.
+
+Feature Review aynı ortamda ve aynı kapsamda yapılan işleri karşılaştırır. Beklenen TDD hatalarını, beklenmedik hataları ve eski sınıflandırılmamış hataları ayrı gösterir. Son uygulanan değişikliğin öncesini ve sonrasını elle incelemek için proje kökünde eklenti yolunu ve zaman damgasını uyarlayarak çalıştırabilirsin.
 
 ```sh
 node "<plugin-root>/scripts/review-stats.mjs" --since "2026-12-19T18:00:00Z"

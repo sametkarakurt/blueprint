@@ -13,26 +13,32 @@ Start solo. Choose the smallest applicable scope before delegating. Count the ma
 | cross-stack | Coordinated implementation in client and server | 3 |
 | large | Cross-system architecture or complex migration | 4 |
 
-These are ceilings. Use one agent when unsure. Only the main agent may delegate and only for independent work with a clear benefit. Run specialist checks yourself by default. Reserve capacity for required independent review. Reclassify only when the implementation scope changes. A higher limit requires an explicit user request and host permission. Preserve the active thread's ownership of product edits.
+These are ceilings. Use one agent when unsure. Only the main agent may delegate and only for independent work with a clear benefit. Run specialist checks yourself by default. Reserve capacity for required independent review. Reclassify only when the implementation scope changes. A higher limit requires an explicit user request and host permission. Keep the main thread responsible for integration. In native Codex, product edits stay in the active thread. In Claude Code, an authorized implementation agent can own a bounded set of files. Count external coding jobs as launches too. Subagents must never launch other agents or coding jobs.
 
 ## Model selection
 
-Keep the main model unchanged. Before the first authorized delegation, check the live model list once (`list_agent_models` when available). Choose a supported model and effort for the subtask, using current family equivalents. Never assume a model ID is available across accounts.
+Keep the main model unchanged. Before the first authorized delegation, check the host's available models, role defaults and enforced overrides once. Use `list_agent_models` on Codex when available. In Claude Code use the current account's available aliases and tool options. Never assume an account supports a particular model. If availability or the effective choice is unclear, stay solo.
 
-| Work | Preferred family | Effort |
-| --- | --- | --- |
-| File lookup, log summary, predefined checks | Luna | low |
-| Simple edits, unit tests, documentation | Luna | medium |
-| Visual checks, simulator and browser interaction | Terra | low |
-| Implementation, integration tests, routine review | Sol | medium |
-| Difficult debugging, security and data integrity | Sol | high |
-| Exceptional architecture or unresolved high-risk reasoning | Astra | high |
+| Delegated task | Codex | Claude Code | Effort if supported |
+| --- | --- | --- | --- |
+| File lookup, log summary, predefined checks | Luna | Haiku | low |
+| Simple edits, unit tests, documentation | Luna | Haiku | medium |
+| Visual checks, simulator and browser | Terra | Sonnet | low |
+| Implementation, design, integration tests, routine review | Sol | Sonnet | medium |
+| Difficult debugging, security and data integrity | Sol | Sonnet | high |
+| Exceptional architecture or unresolved high-risk reasoning | Astra | Opus | high |
 
-When supported and authorized, explicitly set the model and reasoning effort and use `fork_turns="none"`. Check pinned roles first. Use a configurable role only if it preserves the required instructions, permissions and review independence. If a suitable option is unavailable, stay solo or choose a verified equivalent. Never automatically escalate to Astra. Give each agent only the goal, relevant paths, constraints, ownership and acceptance checks. Omit unrelated history and secrets.
+Choose an available equivalent for the task. Never automatically escalate to Astra or Opus. When authorized, explicitly select the model and supported effort. In Codex use `fork_turns="none"`. In Claude use the Agent tool's model option when available or a role with the matching default. Use a different role only if all restrictions, permissions and review independence are preserved. If no match exists, stay solo. Give agents only the goal, relevant paths, constraints, ownership and acceptance checks. Omit unrelated history and secrets.
 
 ## Discovery, design and verification
 
-- Start from the project’s `.codex/blueprint/profile.md`, design notes and any saved task decisions. Reuse confirmed facts. Verify current paths, conflicting or stale evidence, changed contracts and safety-sensitive assumptions at their source. Keep mandatory reads. Do not repeat full scans or re-read unchanged files. Limit command output to relevant excerpts, exit codes and short summaries.
+- Use saved task decisions, `profile.md` and design notes from the active host’s state directory (`.codex/blueprint/` or `.claude/blueprint/`). Reuse confirmed facts. Verify current paths, conflicting or stale evidence, changed contracts and safety-sensitive assumptions at their source. Keep mandatory reads. Do not repeat full scans or re-read unchanged files. Limit command output to relevant excerpts, exit codes and short summaries.
 - Ask only unresolved questions. If a substantial screen addition could be expanded or compact, show both footprints in the first preview when the choice is open. Respect supplied references, existing approvals, project design tokens and accessibility requirements.
 - For code, start with a failing targeted test, then fix and rerun affected checks. Iterate with targeted tests. Before delivery run required full suites, type checks, lint, builds, audits, integration, security, accessibility and E2E checks applicable to the changed areas. Verify visual work on a running preview when possible. Rerun affected gates after later edits. Record skipped, failed and blocked checks accurately. Token economy never relaxes verification.
 - Count failed test runs per area once per invocation. Classify an expected TDD failure only when it failed for the intended missing behavior. A mixed or unrelated failure is unexpected. Keep baseline audit issues and blocked checks distinct. Do not claim savings without comparable measurements.
+
+## Results and review
+
+- Record the scope key from the table as `size`, subagent launch attempts excluding the main agent as `agent_attempts` (0 for solo), and failed runs by area as `test_failures`. Put the verified expected subset in `expected_red`. Omit unknown historical values. Include only verified models.
+- Report the measurement window, cached input, uncached input, output, total and available agent samples versus attempts. Null means unknown. Do not add agent samples to a reported total or estimate billing or unmeasured phases.
+- For Feature Review, use the most recent applied review's ISO timestamp with `--since`. Compare matching size groups in `comparison.before` and `comparison.after` within one runtime and measurement scope. Exclude unknown sizes and undated rows. Report counts and measured samples, token averages, attempts per recorded run, retries by area and writer, unexpected failures per classified run, stops per known outcome and average design rounds. Separate expected and unclassified failures. Avoid conclusions from a single observation or missing data. If quality materially regresses despite lower usage, propose rollback first. Keep checks that protect quality.
