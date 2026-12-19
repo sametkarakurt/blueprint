@@ -2,6 +2,15 @@ import { join } from 'node:path';
 import { blueprintHome, readJson, writeJson } from './state.mjs';
 
 export const DEFAULT_BACKOFF_MINUTES = 60;
+export const DEFAULT_TIMEOUT_MINUTES = 20;
+
+// How long one Codex job may run. Env (tests) > ~/.claude/blueprint/config.json > 20 minutes.
+export function codexTimeoutMs() {
+  const env = Number(process.env.BLUEPRINT_CODEX_TIMEOUT_MS);
+  if (env > 0) return env;
+  const minutes = Number(readJson(join(blueprintHome(), 'config.json'), {})?.codexTimeoutMinutes);
+  return (minutes > 0 ? minutes : DEFAULT_TIMEOUT_MINUTES) * 60000;
+}
 
 const LIMIT_RE = /usage limit|usage_limit_reached|rate_limit_reached|rate limit|too many requests|credits_depleted/i;
 const IN_RE = /try again in (\d+)\s*(hours?|hrs?|h|minutes?|mins?|m)\b/i;

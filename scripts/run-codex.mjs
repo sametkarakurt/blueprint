@@ -1,14 +1,21 @@
 #!/usr/bin/env node
-// Runs one Codex job. Exit: 0 done, 3 limited, 4 unavailable, 5 timed out (continue from its changes), 1 other failure.
-import { readFileSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
-import { isMain } from './lib/state.mjs';
-import { detectLimit, errorLines, markLimited, isAvailable, readStatus } from './lib/codex-status.mjs';
-
-// Stays under the 10 minute ceiling of a Bash tool call.
-const DEFAULT_TIMEOUT_MS = 570000;
+// Runs Codex jobs for Blueprint.
+//   run-codex.mjs start --cd <dir> --prompt-file <file> --out <file>   -> "JOB <dir>" (runs in the background)
+//   run-codex.mjs wait --job <dir> [--max-ms <n>]                       -> the job's result, or exit 6 while running
+//   run-codex.mjs --cd <dir> --prompt-file <file> --out <file>         -> runs in the foreground
+//   run-codex.mjs --check                                              -> available | limited until … | unavailable
+// Exit: 0 done, 3 limited, 4 unavailable, 5 timed out (continue from its changes), 6 still running, 1 other failure.
+// A Bash tool call can wait at most 10 minutes, so long jobs use start + repeated wait (default 9 minutes each).
+import { readFileSync, readdirSync, statSync, rmSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { isMain, blueprintHome, readJson, writeJson } from './lib/state.mjs';
+import { detectLimit, errorLines, markLimited, isAvailable, readStatus, codexTimeoutMs } from './lib/codex-status.mjs';
 
 const UNAVAILABLE_RE = /not logged in|codex login|please (?:log|sign) in|unauthorized|\b401\b|model_not_found|model_not_in_accessible_catalog|not supported when using Codex/i;
+const DEFAULT_WAIT_MS = 540000;
+const JOB_MAX_AGE_MS = 7 * 86400000;
 
 function parseArgs(argv) {
   const a = { check: false };
@@ -18,24 +25,27 @@ function parseArgs(argv) {
     else if (k === '--cd') a.cd = argv[++i];
     else if (k === '--prompt-file') a.promptFile = argv[++i];
     else if (k === '--out') a.out = argv[++i];
+    else if (k === '--job') a.job = argv[++i];
+    else if (k === '--max-ms') a.maxMs = Number(argv[++i]);
   }
   return a;
 }
 
 const tail = (text, n = 40) => text.trim().split('\n').slice(-n).join('\n');
+const limited = () => ({ code: 3, out: `LIMITED until ${readStatus().limitedUntil}` });
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code === 'EPERM';
+  }
+}
+const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-export function main(argv, now = new Date()) {
+export function runJob(a, now = new Date()) {
   const bin = process.env.BLUEPRINT_CODEX_BIN || 'codex';
-  const a = parseArgs(argv);
-  if (a.check) {
-    if (!isAvailable(now)) return { code: 0, out: `limited until ${readStatus().limitedUntil}` };
-    const probe = spawnSync(bin, ['--version'], { encoding: 'utf8' });
-    return { code: 0, out: probe.error ? 'unavailable' : 'available' };
-  }
-  if (!a.cd || !a.promptFile || !a.out) {
-    return { code: 1, out: 'usage: run-codex.mjs --cd <dir> --prompt-file <file> --out <file> | --check' };
-  }
-  if (!isAvailable(now)) return { code: 3, out: `LIMITED until ${readStatus().limitedUntil}` };
+  if (!isAvailable(now)) return limited();
   let prompt;
   try {
     prompt = readFileSync(a.promptFile, 'utf8');
@@ -47,7 +57,7 @@ export function main(argv, now = new Date()) {
     input: prompt,
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
-    timeout: Number(process.env.BLUEPRINT_CODEX_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS,
+    timeout: codexTimeoutMs(),
   });
   if (r.error?.code === 'ETIMEDOUT') {
     return { code: 5, out: 'TIMEOUT: Codex did not finish in time; continue from the changes it made.' };
@@ -64,8 +74,75 @@ export function main(argv, now = new Date()) {
   return { code: 1, out: tail(output) };
 }
 
+function cleanOldJobs(dir, now) {
+  let names = [];
+  try { names = readdirSync(dir); } catch { return; }
+  for (const n of names) {
+    const p = join(dir, n);
+    try { if (now - statSync(p).mtimeMs > JOB_MAX_AGE_MS) rmSync(p, { recursive: true, force: true }); } catch { /* ignore */ }
+  }
+}
+
+function startJob(a, now) {
+  if (!isAvailable(now)) return limited();
+  const jobs = join(blueprintHome(), 'jobs');
+  cleanOldJobs(jobs, now.getTime());
+  const dir = join(jobs, `${now.getTime()}-${Math.random().toString(36).slice(2, 8)}`);
+  mkdirSync(dir, { recursive: true });
+  writeJson(join(dir, 'job.json'), { cd: a.cd, promptFile: a.promptFile, out: a.out, startedAt: now.toISOString() });
+  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), '__run', dir], { detached: true, stdio: 'ignore' });
+  child.unref();
+  writeJson(join(dir, 'job.json'), { cd: a.cd, promptFile: a.promptFile, out: a.out, startedAt: now.toISOString(), pid: child.pid });
+  return { code: 0, out: `JOB ${dir}` };
+}
+
+function waitJob(a) {
+  const maxMs = a.maxMs > 0 ? a.maxMs : DEFAULT_WAIT_MS;
+  const deadline = Date.now() + maxMs;
+  for (;;) {
+    const result = readJson(join(a.job, 'result.json'), null);
+    if (result) return result;
+    const job = readJson(join(a.job, 'job.json'), {});
+    if (job.pid && !alive(job.pid)) {
+      return readJson(join(a.job, 'result.json'), null) ?? { code: 1, out: 'JOB DIED without a result; check the repo for partial changes.' };
+    }
+    if (Date.now() >= deadline) {
+      const job = readJson(join(a.job, 'job.json'), {});
+      return { code: 6, out: `RUNNING since ${job.startedAt ?? '?'}; call wait again.` };
+    }
+    sleep(Math.min(200, Math.max(1, deadline - Date.now())));
+  }
+}
+
+export function main(argv, now = new Date()) {
+  const [sub, ...rest] = argv;
+  if (sub === '__run') {
+    const job = readJson(join(rest[0], 'job.json'), {});
+    writeJson(join(rest[0], 'result.json'), runJob(job, now));
+    return null;
+  }
+  if (sub === 'wait') {
+    const a = parseArgs(rest);
+    if (!a.job) return { code: 1, out: 'usage: run-codex.mjs wait --job <dir> [--max-ms <n>]' };
+    return waitJob(a);
+  }
+  const isStart = sub === 'start';
+  const a = parseArgs(isStart ? rest : argv);
+  if (a.check) {
+    if (!isAvailable(now)) return { code: 0, out: `limited until ${readStatus().limitedUntil}` };
+    const probe = spawnSync(process.env.BLUEPRINT_CODEX_BIN || 'codex', ['--version'], { encoding: 'utf8' });
+    return { code: 0, out: probe.error ? 'unavailable' : 'available' };
+  }
+  if (!a.cd || !a.promptFile || !a.out) {
+    return { code: 1, out: 'usage: run-codex.mjs [start] --cd <dir> --prompt-file <file> --out <file> | wait --job <dir> | --check' };
+  }
+  return isStart ? startJob(a, now) : runJob(a, now);
+}
+
 if (isMain(import.meta.url)) {
-  const { code, out } = main(process.argv.slice(2));
-  process.stdout.write(out + '\n');
-  process.exit(code);
+  const r = main(process.argv.slice(2));
+  if (r) {
+    process.stdout.write(r.out + '\n');
+    process.exit(r.code);
+  }
 }
