@@ -7,6 +7,7 @@ import {
 import { readClaim } from './session-lock.mjs';
 import { readMetrics } from './review-stats.mjs';
 import { ideasRunFormat, validateRun } from './lib/ideas.mjs';
+import { flowRunFormat, validateFlowRun } from './lib/flows.mjs';
 
 const resultFormat = new RegExp(`^features/(${slugPattern})/result\\.json$`);
 
@@ -29,12 +30,34 @@ async function recordIdeas(target, root) {
   return { body: { recorded: journal, usage, tokenBreakdown, agentUsage } };
 }
 
+// Flow Review runs go to flows.jsonl, apart from feature metrics and Discover runs.
+async function recordFlow(target, root) {
+  const [, flow, slug] = flowRunFormat.exec(target) ?? [];
+  if (!slug || flow.length > 100 || slug.length > 100) {
+    throw new Error('Usage: measure.mjs record-flow --run flows/<flow>/<run>.json');
+  }
+  const run = JSON.parse(readState(join(stateDirectory(root, ['flows', flow]), `${slug}.json`)));
+  validateFlowRun(run, flow, slug);
+  const sessionId = threadId();
+  const claim = sessionId ? readClaim(root, sessionId) : null;
+  const own = claim?.command === 'flow-review' && claim.slug === slug;
+  const usage = own && claim.baseline ? usageSince(await threadUsage(sessionId), claim.baseline) : null;
+  const tokenBreakdown = breakdown(usage);
+  const agentUsage = own ? await childUsage(sessionId, claim.startedAt, run.agent_attempts) : null;
+  const journal = join(stateDirectory(root), 'flows.jsonl');
+  appendMetric(journal, {
+    ...run, session_id: sessionId, runtime: 'codex', recorded_at: new Date().toISOString(), usage, tokenBreakdown, agentUsage,
+  });
+  return { body: { recorded: journal, usage, tokenBreakdown, agentUsage } };
+}
+
 async function main(args, root = process.cwd()) {
   const [command, option, target = '', ...extra] = args;
   if (command === 'record-ideas' && option === '--run' && !extra.length) return recordIdeas(target, root);
+  if (command === 'record-flow' && option === '--run' && !extra.length) return recordFlow(target, root);
   const slug = resultFormat.exec(target)?.[1];
   if (command !== 'record' || option !== '--result' || !slug || slug.length > 100 || extra.length) {
-    throw new Error('Usage: measure.mjs record --result features/<slug>/result.json');
+    throw new Error('Usage: measure.mjs record --result features/<slug>/result.json | record-ideas --run ideas/<run>.json | record-flow --run flows/<flow>/<run>.json');
   }
 
   const dir = stateDirectory(root, ['features', slug]);

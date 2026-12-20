@@ -129,3 +129,44 @@ test('record-ideas does not borrow another claim and rejects invalid runs', (t) 
   assert.equal(cli(script, 'thread-one', 'record-ideas', '--run', ideasRun(state, 'r2', { run: 'r3' })).status, 1);
   assert.equal(cli(script, 'thread-one', 'record-ideas', '--run', '../x.json').status, 1);
 });
+
+const flowRun = (state, flow, slug, extra = {}) => {
+  mkdirSync(join(state, 'flows', flow), { recursive: true });
+  writeFileSync(join(state, 'flows', flow, `${slug}.json`), JSON.stringify({ run: slug, date: '2026-12-20T10:00:00Z',
+    flow, input: 'beslenme programı oluşturma', incremental: false, walked: false, screens: 5, agent_attempts: 0,
+    findings: [{ id: 'alerjiler-geri', level: 'akış', type: 'hata', step: 'Alerjiler → geri', title: 'Seçimler sıfırlanıyor',
+      evidence: 'MealPrefs.tsx:41', severity: 3, effort: 1, on_screen: 'gerekmez', status: 'picked' }], ...extra }));
+  return `flows/${flow}/${slug}.json`;
+};
+
+test('record-flow stores the flow-review thread delta in flows.jsonl only', (t) => {
+  const { cli, rollout, state } = runtime(t);
+  const track = rollout('thread-one');
+  track.tokens(100, 50, 20, 5);
+  cli('session-lock.mjs', 'thread-one', 'claim', 'flow-review', 'r1');
+  track.tokens(140, 80, 30, 6);
+  const response = cli(script, 'thread-one', 'record-flow', '--run', flowRun(state, 'beslenme', 'r1'));
+  assert.equal(response.status, 0);
+  assert.equal(response.body.usage.total, 50);
+  assert.deepEqual(response.body.agentUsage, []);
+  const [row] = readMetrics(join(state, 'flows.jsonl'));
+  assert.equal(row.run, 'r1');
+  assert.equal(row.flow, 'beslenme');
+  assert.equal(row.runtime, 'codex');
+  assert.equal(readMetrics(join(state, 'metrics.jsonl')).length, 0);
+  assert.equal(readMetrics(join(state, 'ideas.jsonl')).length, 0);
+});
+
+test('record-flow does not borrow another claim and rejects invalid runs', (t) => {
+  const { cli, rollout, state } = runtime(t);
+  rollout('thread-one').tokens(100, 50, 20, 5);
+  rollout('thread-two').tokens(100, 50, 20, 5);
+  cli('session-lock.mjs', 'thread-one', 'claim', 'discover', 'r1');
+  cli('session-lock.mjs', 'thread-two', 'claim', 'flow-review', 'r2');
+  assert.equal(cli(script, 'thread-one', 'record-flow', '--run', flowRun(state, 'beslenme', 'r1')).body.usage, null);
+  assert.equal(cli(script, 'thread-two', 'record-flow', '--run', flowRun(state, 'beslenme', 'r1')).body.usage, null);
+  assert.equal(cli(script, 'thread-two', 'record-flow', '--run', flowRun(state, 'beslenme', 'r3', { flow: 'odeme' })).status, 1);
+  writeFileSync(join(state, 'flows', 'beslenme', 'map.json'), '{"steps":[]}');
+  assert.equal(cli(script, 'thread-two', 'record-flow', '--run', 'flows/beslenme/map.json').status, 1);
+  assert.equal(cli(script, 'thread-two', 'record-flow', '--run', '../x.json').status, 1);
+});
