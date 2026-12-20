@@ -105,6 +105,8 @@ test('both hosts share one policy and Claude commands leave model choice to the 
   for (const family of ['Haiku','Sonnet','Opus','Astra']) assert.ok(policy.includes(family));
   assert.match(policy, /Make the choice visible/);
   assert.match(policy, /Model recommendation:/);
+  assert.match(policy, /ask the user whether to switch manually/);
+  assert.match(policy, /Wait for the user's answer before continuing/);
   assert.match(read('commands/feature-review.md'), /--since/);
   assert.match(read('commands/discover.md'), /record-ideas/);
   assert.match(read('commands/discover.md'), /blueprint:market-scout/);

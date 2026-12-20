@@ -71,7 +71,8 @@ test('all entry points share portable delegation, discovery and verification rul
   const rules = read(`${pluginRoot}/workflow.md`);
   for (const term of ['list_agent_models', 'fork_turns="none"', 'Luna', 'Terra', 'Sol', 'Astra',
     'main agent', 'targeted', 'full suites', 'profile.md', 'failed attempts',
-    'Make the choice visible', 'Model recommendation:', 'active model']) assert.ok(rules.includes(term), term);
+    'Make the choice visible', 'Model recommendation:', 'active model',
+    'ask the user whether to switch manually', "Wait for the user's answer before continuing"]) assert.ok(rules.includes(term), term);
   assert.doesNotMatch(rules, /\/Users\/|kochivo/i);
   assert.match(read(`${pluginRoot}/skills/feature/SKILL.md`), /expected_red/);
   assert.match(read(`${pluginRoot}/skills/feature-review/SKILL.md`), /--since/);
