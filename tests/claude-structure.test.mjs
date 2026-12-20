@@ -117,6 +117,11 @@ test('both hosts share one policy and Claude commands set native per-turn defaul
   assert.match(policy, /task-specific reason/);
   assert.match(policy, /per-turn defaults/);
   assert.match(policy, /Wait for the user's answer before continuing/);
+  const handoff = policy.match(/### Codex model for a Claude Code handoff\n\n([\s\S]+?)(?=\n#|\nCheck the host)/)?.[1];
+  assert.ok(handoff, 'missing Codex handoff model recommendation');
+  for (const rule of [/Codex model recommendation:/, /task-specific reason/, /never applied silently/,
+    /wait for the answer/, /BLUEPRINT_CODEX_EFFORT/, /`--model` and `--effort`/]) assert.match(handoff, rule);
+  assert.match(read('commands/feature.md'), /Codex handoff recommendation/);
   assert.match(read('commands/feature-review.md'), /--since/);
   assert.match(read('commands/discover.md'), /record-ideas/);
   assert.match(read('commands/discover.md'), /blueprint:market-scout/);

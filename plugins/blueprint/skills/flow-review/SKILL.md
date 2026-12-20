@@ -67,4 +67,4 @@ Use the current workspace as the project root and speak the user's language. Res
 - Write `flows/<flow>/<run>.md` (map, list, details) and `flows/<flow>/<run>.json` from the plugin's [run template](../../templates/flow-run.example.json): `screens`, `walked`, `incremental`, `agent_attempts`, and each finding with a stable ASCII `id` (`<step-slug>-<short-title-slug>`), status `picked`, `rejected`, `fixed` or `listed`.
 - Run `node "<plugin-root>/scripts/measure.mjs" record-flow --run "flows/<flow>/<run>.json"` from the project root. Report the measured thread delta and agent samples in one line; null means unmeasured. This journal is `flows.jsonl`, separate from feature and Discover records.
 - When the user picks more findings here, update the same run files and record again; readers use the last row per run.
-- Close in three lines: the picked findings, the report path, and a reminder to start the request in a new chat with `blueprint:feature`.
+- Close in three lines: the picked findings, the report path, and a reminder to start the request in a new chat with `$blueprint:feature`.

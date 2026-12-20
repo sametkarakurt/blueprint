@@ -15,6 +15,7 @@ import { detectLimit, errorLines, markLimited, isAvailable, readStatus, codexTim
 
 const UNAVAILABLE_RE = /not logged in|codex login|please (?:log|sign) in|unauthorized|\b401\b|model_not_found|model_not_in_accessible_catalog|not supported when using Codex/i;
 const DEFAULT_WAIT_MS = 540000;
+const EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh'];
 const JOB_MAX_AGE_MS = 7 * 86400000;
 
 function parseArgs(argv) {
@@ -53,7 +54,12 @@ export function runJob(a, now = new Date()) {
     return { code: 1, out: `cannot read prompt file: ${e.message}` };
   }
   const model = process.env.BLUEPRINT_CODEX_MODEL ? ['-m', process.env.BLUEPRINT_CODEX_MODEL] : [];
-  const r = spawnSync(bin, ['exec', ...model, '-C', a.cd, '-s', 'workspace-write', '--skip-git-repo-check', '-o', a.out, '-'], {
+  const effortValue = process.env.BLUEPRINT_CODEX_EFFORT;
+  if (effortValue && !EFFORTS.includes(effortValue)) {
+    return { code: 1, out: `unsupported BLUEPRINT_CODEX_EFFORT "${effortValue}"; use one of: ${EFFORTS.join(', ')}` };
+  }
+  const effort = effortValue ? ['-c', `model_reasoning_effort=${effortValue}`] : [];
+  const r = spawnSync(bin, ['exec', ...model, ...effort, '-C', a.cd, '-s', 'workspace-write', '--skip-git-repo-check', '-o', a.out, '-'], {
     input: prompt,
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,

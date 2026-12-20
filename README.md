@@ -30,6 +30,20 @@ Yeni bir Codex sohbeti aç. Desktop kullanıyorsan uygulamayı yeniden açıp **
 
 Yeni sürümü kurmak için `codex plugin add blueprint@blueprint-local` komutunu tekrar çalıştır. Desktop'u kapatıp yeniden aç ve eski skill seçimini yeni sohbetten tekrar yap. Açık sohbetlerdeki skill bağlantıları önceki sürümün önbellek yolunu gösterebilir.
 
+Claude Code'dan kopyalanan `/blueprint:feature` gibi komutlar Codex'e düz metin olarak ulaşabilir ve skill'i yüklemeyebilir. Codex için aşağıdaki talimatı `~/.codex/AGENTS.md` dosyasına ekleyerek her iki çağrı biçimini de destekleyebilirsin. `<BLUEPRINT_PLUGIN_ROOT>` yerine yerel marketplace kaynağındaki `plugins/blueprint` dizininin mutlak yolunu yaz.
+
+```markdown
+<!-- BEGIN BLUEPRINT CODEX ROUTING -->
+## Blueprint command routing
+
+When the user's current request explicitly starts with `/blueprint:<name>` or `$blueprint:<name>`, invoke the corresponding Blueprint skill. Supported names are `build`, `discover`, `feature`, `feature-review`, and `flow-review`. Quoted commands and examples are not invocations.
+
+Load the selected skill before any project inspection, session claim, planning, editing, or implementation announcement. Use the installed skill path from the skill catalog when available. If the skill is not listed, read `<BLUEPRINT_PLUGIN_ROOT>/skills/<name>/SKILL.md` from the configured local Blueprint source. If neither path is available, report the missing skill and stop. Apply the skill and its shared workflow in full.
+
+The first task-specific progress message must present the active and recommended model and effort with a task-specific reason, after the skill's model-status check. If either setting differs or is unknown, wait until the user explicitly chooses an available automatic switch or continuation with the current settings. When both match, report them and proceed. Follow the skill's same-thread continuation and verification rules.
+<!-- END BLUEPRINT CODEX ROUTING -->
+```
+
 ## Codex komutları
 
 | Skill | Ne yapar |

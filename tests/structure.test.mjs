@@ -98,6 +98,20 @@ test('every Codex skill requires a model and effort decision before project work
   assert.match(rules, /at most one automatic switch attempt/);
 });
 
+test('literal Claude-style commands have a Codex routing fallback before project work', () => {
+  const guide = read('README.md');
+  const routing = guide.match(/<!-- BEGIN BLUEPRINT CODEX ROUTING -->\n([\s\S]+?)\n<!-- END BLUEPRINT CODEX ROUTING -->/)?.[1];
+  assert.ok(routing, 'missing reusable Codex AGENTS.md routing instructions');
+  for (const name of skillNames) assert.ok(routing.includes('`' + name + '`'), name);
+  for (const term of ['/blueprint:<name>', '$blueprint:<name>', 'skills/<name>/SKILL.md',
+    'before any project inspection', 'model and effort', 'explicitly chooses', 'stop']) {
+    assert.ok(routing.includes(term), term);
+  }
+  for (const name of ['discover', 'flow-review', 'build']) {
+    assert.match(read(`${pluginRoot}/skills/${name}/SKILL.md`).trim().split('\n').at(-1), /\$blueprint:feature/);
+  }
+});
+
 test('discover stays read-only, cached and measured apart from features', () => {
   const skill = read(`${pluginRoot}/skills/discover/SKILL.md`);
   for (const term of ['claim discover', 'record-ideas', 'ideas/market.md', 'ideas.jsonl', '90', 'blueprint:feature']) {

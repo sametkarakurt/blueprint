@@ -73,6 +73,26 @@ test('BLUEPRINT_CODEX_MODEL is passed as -m', () => {
   assert.match(readFileSync(marker, 'utf8'), /^exec -m gpt-x /);
 });
 
+const runWithEnv = (env) => spawnSync(process.execPath, [join(root, 'scripts/run-codex.mjs'),
+  '--cd', work, '--prompt-file', join(work, 'prompt.md'), '--out', join(work, 'out.md')], {
+  encoding: 'utf8',
+  env: { ...process.env, BLUEPRINT_HOME: home, BLUEPRINT_CODEX_BIN: join(root, 'tests/fixtures/fake-codex.mjs'),
+    FAKE_MODE: 'ok', FAKE_MARKER: marker, ...env },
+});
+
+test('BLUEPRINT_CODEX_EFFORT is passed as the reasoning effort with the model', () => {
+  const r = runWithEnv({ BLUEPRINT_CODEX_MODEL: 'gpt-x', BLUEPRINT_CODEX_EFFORT: 'high' });
+  assert.equal(r.status, 0);
+  assert.match(readFileSync(marker, 'utf8'), /^exec -m gpt-x -c model_reasoning_effort=high /);
+});
+
+test('an unsupported BLUEPRINT_CODEX_EFFORT fails before Codex starts', () => {
+  const r = runWithEnv({ BLUEPRINT_CODEX_EFFORT: 'extreme' });
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /unsupported BLUEPRINT_CODEX_EFFORT/);
+  assert.equal(existsSync(marker), false);
+});
+
 test('test output mentioning 429 or 401 is an ordinary failure, not a limit', () => {
   const r = run('noisy-fail');
   assert.equal(r.status, 1);

@@ -42,4 +42,4 @@ Use the current workspace as the project root and speak the user's language. Res
 - Write `ideas/<run>.md` with the summary, list and details, and `ideas/<run>.json` from the plugin's [run template](../../templates/ideas-run.example.json). Mark chosen ideas `picked`, declined ones `rejected`, the rest `listed`.
 - Run `node "<plugin-root>/scripts/measure.mjs" record-ideas --run "ideas/<run>.json"` from the project root. Report the measured thread delta and agent samples in one line; null means unmeasured. This journal is separate from feature metrics.
 - When the user asks for detail on another idea here, update the same run files and record again; readers use the last row per run.
-- Close in three lines: the picks, the report path, and a reminder to start the chosen request in a new chat with `blueprint:feature`.
+- Close in three lines: the picks, the report path, and a reminder to start the chosen request in a new chat with `$blueprint:feature`.
