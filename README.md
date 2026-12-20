@@ -15,7 +15,7 @@ Bu depodaki `.claude-plugin/marketplace.json` kök dizini paketler. Yerel kurulu
 /plugin install blueprint@blueprint
 ```
 
-Claude Code komutları `/blueprint:build`, `/blueprint:discover`, `/blueprint:feature` ve `/blueprint:feature-review` biçimindedir. Komutlar `.claude/blueprint/` altındaki proje kayıtlarını kullanır. Aynı isimli bir marketplace kuruluysa kaynağını doğrula.
+Claude Code komutları `/blueprint:build`, `/blueprint:discover`, `/blueprint:flow-review`, `/blueprint:feature` ve `/blueprint:feature-review` biçimindedir. Komutlar `.claude/blueprint/` altındaki proje kayıtlarını kullanır. Aynı isimli bir marketplace kuruluysa kaynağını doğrula.
 
 ### Codex
 
@@ -34,6 +34,7 @@ Yeni bir Codex sohbeti aç. Desktop kullanıyorsan uygulamayı yeniden açıp **
 | --- | --- |
 | `$blueprint:build` | Çalışma alanını tarar, açık kararları sorar ve proje profilini yazar. Aynı skill ile profili güncelleyebilirsin. |
 | `$blueprint:discover [odak]` | Profili ve önbelleğe alınmış kısa bir pazar taramasını kullanarak ürünü benzerlerinden ayıracak ya da bir üst segmente taşıyacak fikirleri sıralar. Seçtiğin fikir için hazır bir Feature isteği verir. Ürün koduna dokunmaz. |
+| `$blueprint:flow-review <akış> [gez] [tam]` | Birden fazla ekrana yayılan bir kullanıcı akışının haritasını çıkarır, onayına sunar ve hataları, eksikleri ve iyileştirmeleri kanıtıyla sıralar. Seçtiğin bulgular için hazır bir Feature isteği verir. Ürün koduna dokunmaz. |
 | `$blueprint:feature <istek>` | Kapsamı netleştirir, gerekiyorsa HTML taslağı gösterir ve iş kartını onaya sunar. Onaylanan işi uygular ve doğrular. |
 | `$blueprint:feature-review` | Önceki işlerin kayıtlarından iyileştirmeler önerir ve onayladığın değişiklikleri uygular. |
 
@@ -60,6 +61,8 @@ Codex Feature, önbellekten gelen girdiyi, diğer girdiyi ve çıktıyı ayırı
 Claude Code, komutun başladığı andan itibaren aynı oturuma ait ölçülebilen ana sohbet ve alt ajan tüketimini birlikte raporlar. Önbellek yazımları yeni girdiye dahildir. Dışarıdan çalıştırılan Codex işlemleri bu toplama girmez. Aynı proje içindeki farklı sohbetlerin kayıtları oturum kimliğine göre ayrılır.
 
 Discover az token harcayacak şekilde çalışır. Kod yerine proje profilini okur. Pazar taramasını en fazla 3 aramayla ucuz modele (Claude'da Haiku, Codex'te Luna) yaptırır ve sonucu `ideas/market.md` dosyasında 90 gün saklar. Önce tek satırlık kısa liste verir, yalnızca seçtiğin fikirleri detaylandırır. Çalışmaları ve token kullanımı `ideas.jsonl` dosyasına yazılır, Feature Review istatistiklerine karışmaz.
+
+Flow Review de az token harcar. Önce yalnızca yönlendirme kodundan akış haritasını çıkarır ve sen onaylamadan dosya içeriği okumaz. Renk, boşluk, boş `catch`, `console.log`, `TODO` ve etiketsiz ikon butonlarını model yerine `flow-scan.mjs` betiği bulur. Kontrol listesindeki her madde için yalnızca ilgili satırları okur, detayı sadece seçtiğin bulgular için yazar. Çalışan uygulamada gezinti varsayılan olarak kapalıdır; açıldığında ekran görüntüleri ana sohbete girmez. Aynı akışın tekrar incelenmesi yalnızca değişen dosyalara bakar ve kayıtlar `flows.jsonl` dosyasına ayrı yazılır.
 
 Feature Review aynı ortamda ve aynı kapsamda yapılan işleri karşılaştırır. Beklenen TDD hatalarını, beklenmedik hataları ve eski sınıflandırılmamış hataları ayrı gösterir. Son uygulanan değişikliğin öncesini ve sonrasını elle incelemek için proje kökünde eklenti yolunu ve zaman damgasını uyarlayarak çalıştırabilirsin.
 

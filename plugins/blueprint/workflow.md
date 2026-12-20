@@ -1,6 +1,6 @@
 # Shared Blueprint workflow
 
-Apply these rules to Build, Discover, Feature and Feature Review in every project. Read this file once per task. Follow the host and project rules, including tighter limits, permissions and approvals. These defaults do not authorize delegation, external actions or changes to the user's configuration.
+Apply these rules to Build, Discover, Flow Review, Feature and Feature Review in every project. Read this file once per task. Follow the host and project rules, including tighter limits, permissions and approvals. These defaults do not authorize delegation, external actions or changes to the user's configuration.
 
 ## Scope and agents
 
