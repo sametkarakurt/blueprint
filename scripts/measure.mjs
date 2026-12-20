@@ -9,6 +9,7 @@ import { appendMetric, claudeBreakdown, validateCounts } from '../plugins/bluepr
 import { isMain, readState, runCli, slugPattern, stateDirectory } from '../plugins/blueprint/scripts/lib/state.mjs';
 import { readMetrics } from '../plugins/blueprint/scripts/review-stats.mjs';
 import { ideasRunFormat, validateRun } from '../plugins/blueprint/scripts/lib/ideas.mjs';
+import { flowRunFormat, validateFlowRun } from '../plugins/blueprint/scripts/lib/flows.mjs';
 
 const empty = () => ({ input: 0, cacheWrite: 0, cacheRead: 0, output: 0, total: 0, byModel: {} });
 const count = n => Number.isSafeInteger(n) && n >= 0;
@@ -87,7 +88,7 @@ function currentSession(cwd, id) {
   if (id) {
     if (!/^[\w-]{1,128}$/.test(id)) throw new Error('Invalid Claude session ID.');
     const marker = readJson(join(blueprintHome(), 'sessions', id + '.json'), null);
-    if (marker?.session_id === id && marker.cwd && realpathSync(marker.cwd) === realpathSync(cwd) && ['feature', 'discover'].includes(marker.command)) return marker;
+    if (marker?.session_id === id && marker.cwd && realpathSync(marker.cwd) === realpathSync(cwd) && ['feature', 'discover', 'flow-review'].includes(marker.command)) return marker;
     return {session_id:id};
   }
   // Compatibility for invocations from older commands.
@@ -140,6 +141,26 @@ function recordIdeas(cwd, target, session, measured) {
     main: usage ? claudeBreakdown({ main: usage.main, total: usage.main.total }) : null };
 }
 
+function recordFlow(cwd, target, session, measured) {
+  const root = stateDirectory(cwd, [], false, 'claude');
+  const file = isAbsolute(target) ? relative(root, realpathSync(target)) : target;
+  const [, flow, slug] = flowRunFormat.exec(file) ?? [];
+  if (!slug || flow.length > 100 || slug.length > 100) throw new Error('Expected flows/<flow>/<run>.json.');
+  const run = JSON.parse(readState(join(stateDirectory(cwd, ['flows', flow], false, 'claude'), slug + '.json')));
+  validateFlowRun(run, flow, slug);
+  // Only a flow-review session's window, walker included, belongs to this run.
+  const own = session?.command === 'flow-review' ? measured : null;
+  const { samples = [], ...counters } = own ?? {};
+  const usage = own ? counters : null;
+  const tokenBreakdown = usage ? claudeBreakdown(usage) : null;
+  const agentUsage = samples.length ? samples : run.agent_attempts === 0 ? [] : null;
+  const journal = join(root, 'flows.jsonl');
+  appendMetric(journal, { ...run, session_id: session?.session_id ?? null, runtime: 'claude',
+    recorded_at: new Date().toISOString(), plugin_sha: pluginSha(), usage, tokenBreakdown, agentUsage });
+  return { recorded: journal, tokenBreakdown, agentUsage,
+    main: usage ? claudeBreakdown({ main: usage.main, total: usage.main.total }) : null };
+}
+
 export function main([cmd, ...args], cwd = process.cwd()) {
   const options = new Map();
   for (let i=0; i<args.length; i+=2) {
@@ -162,7 +183,10 @@ export function main([cmd, ...args], cwd = process.cwd()) {
   if (cmd === 'record-ideas' && options.has('--run') && !options.has('--result')) {
     return recordIdeas(root, options.get('--run'), session, usage);
   }
-  throw new Error('Usage: measure.mjs summarize | record --result features/<slug>/result.json | record-ideas --run ideas/<run>.json');
+  if (cmd === 'record-flow' && options.has('--run') && !options.has('--result')) {
+    return recordFlow(root, options.get('--run'), session, usage);
+  }
+  throw new Error('Usage: measure.mjs summarize | record --result features/<slug>/result.json | record-ideas --run ideas/<run>.json | record-flow --run flows/<flow>/<run>.json');
 }
 
 if (isMain(import.meta.url)) await runCli(() => ({body:main(process.argv.slice(2))}));

@@ -180,3 +180,41 @@ test('record-ideas never borrows a feature session and rejects invalid runs', ()
   assert.equal(cli('record-ideas', '--run', 'features/x/result.json').status, 1);
   assert.equal(readFileSync(join(bp, 'ideas.jsonl'), 'utf8').trim().split('\n').length, 1);
 });
+
+const flowRun = (bp, extra = {}) => {
+  mkdirSync(join(bp, 'flows/beslenme'), { recursive: true });
+  writeFileSync(join(bp, 'flows/beslenme/r1.json'), JSON.stringify({ run: 'r1', date: '2026-12-20T10:00:00Z',
+    flow: 'beslenme', input: 'beslenme programı oluşturma', incremental: false, walked: true, screens: 5, agent_attempts: 1,
+    findings: [{ id: 'alerjiler-geri', level: 'akış', type: 'hata', step: 'Alerjiler → geri', title: 'Seçimler sıfırlanıyor',
+      evidence: 'MealPrefs.tsx:41', severity: 3, effort: 1, on_screen: 'doğrulandı', status: 'picked' }], ...extra }));
+};
+
+test('record-flow journals a measured flow review, walker included, apart from other journals', () => {
+  const bp = join(cwd, '.claude/blueprint');
+  flowRun(bp);
+  discoverSession(bp, 'flow-review');
+  const r = cli('record-flow', '--run', 'flows/beslenme/r1.json');
+  assert.equal(r.status, 0, r.stderr);
+  const body = JSON.parse(r.stdout);
+  assert.equal(body.tokenBreakdown.total, 4233);
+  assert.ok(body.agentUsage.length > 0);
+  const [row] = readFileSync(join(bp, 'flows.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
+  assert.equal(row.run, 'r1');
+  assert.equal(row.flow, 'beslenme');
+  assert.equal(row.runtime, 'claude');
+  assert.throws(() => readFileSync(join(bp, 'metrics.jsonl')), /ENOENT/);
+  assert.throws(() => readFileSync(join(bp, 'ideas.jsonl')), /ENOENT/);
+});
+
+test('record-flow never borrows another command session and rejects invalid runs', () => {
+  const bp = join(cwd, '.claude/blueprint');
+  flowRun(bp);
+  for (const command of ['feature', 'discover']) {
+    discoverSession(bp, command);
+    assert.equal(JSON.parse(cli('record-flow', '--run', 'flows/beslenme/r1.json').stdout).tokenBreakdown, null);
+  }
+  flowRun(bp, { screens: 9 });
+  assert.equal(cli('record-flow', '--run', 'flows/beslenme/r1.json').status, 1);
+  assert.equal(cli('record-flow', '--run', 'features/x/result.json').status, 1);
+  assert.equal(readFileSync(join(bp, 'flows.jsonl'), 'utf8').trim().split('\n').length, 2);
+});
