@@ -15,7 +15,7 @@ test('design tokens are read from name = value pairs and normalised', () => {
   const { colors, sizes } = parseTokens(notes('notes-tokens.md'));
   assert.ok(colors.has('#2e7d32'));
   assert.ok(colors.has('#ffffff'));
-  assert.deepEqual([...sizes].sort((a, b) => a - b), [4, 8, 16]);
+  assert.deepEqual([...sizes].sort(), ['16', '4', '8']);
 });
 
 test('each rule reports its line and token values never hit', () => {
@@ -52,4 +52,15 @@ test('the CLI caps findings at 60 lines and rejects missing notes', () => {
   assert.equal(out.filter(line => line.startsWith('console · ')).length, 60);
   assert.ok(out.includes('+10 daha'));
   assert.equal(run('--root', dir, 'Big.ts').status, 1);
+});
+
+test('only spacing and radius lines give size tokens, with their units', () => {
+  const { sizes } = parseTokens(notes('notes-mixed.md'));
+  assert.deepEqual([...sizes].sort(), ['12', '1rem', '4', '8']);
+});
+
+test('realistic code without wrong values gives no colour or spacing hits', () => {
+  const { findings } = scanFiles(fx, ['Realistic.tsx', 'styles.css'], notes('notes-mixed.md'));
+  const hits = findings.filter(f => f.rule === 'renk' || f.rule === 'boşluk').map(f => `${f.rule}:${f.line}:${f.value}`);
+  assert.deepEqual(hits.sort(), ['boşluk:6:margin: 24', 'renk:6:#ABCDEF']);
 });

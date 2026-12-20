@@ -23,7 +23,8 @@ export function validateFlowRun(run, flow, slug) {
     throw new Error('Expected a nonnegative agent_attempts count.');
   }
   if (!Array.isArray(run.findings)) throw new Error('Expected a findings list.');
-  if (run.findings.filter(f => f?.status !== 'fixed').length > 12) throw new Error('A run lists at most 12 open findings.');
+  const open = run.findings.filter(f => f?.status !== 'fixed' && f?.status !== 'rejected');
+  if (open.length > 12) throw new Error('A run lists at most 12 open findings.');
   for (const f of run.findings) {
     if (!f || typeof f.id !== 'string' || !idFormat.test(f.id) || !levels.includes(f.level) || !types.includes(f.type) ||
       !text(f.step) || !text(f.title) || !text(f.evidence) || !score(f.severity) || !score(f.effort) ||

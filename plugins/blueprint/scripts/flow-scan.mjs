@@ -5,28 +5,45 @@ import { extname, join } from 'node:path';
 import { isMain } from './lib/state.mjs';
 
 const supported = new Set(['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.css', '.scss']);
-const hex = '#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\\b';
+const hex = '#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})';
 const fn = '(?:rgba?|hsla?)\\([^)]*\\)';
-const colorPattern = new RegExp(`${hex}|${fn}`, 'g');
-const tokenPattern = new RegExp(`[\\p{L}\\w.-]+\\s*=\\s*(${hex}|${fn}|-?\\d+(?:\\.\\d+)?(?:px)?\\b)`, 'gu');
-const sizePattern = /\b((?:margin|padding|gap|border-radius|borderRadius)[\w-]*)\s*:\s*['"]?(-?\d+(?:\.\d+)?)(px)?/g;
+// A colour only where a value starts (after a quote, "(", ":" or ","), never in links, ids, selectors or private fields.
+const colorPattern = new RegExp(`(?<=['"\`(]|[:,]\\s*)(?<!(?:href|to|id)=["'])(?:${hex}(?![\\w-])|${fn})`, 'g');
+const tokenPattern = new RegExp(`[\\p{L}\\w.-]+\\s*=\\s*(${hex}\\b|${fn}|-?\\d+(?:\\.\\d+)?(?:px|rem|em)?(?![\\w%]))`, 'gu');
+// Only spacing and radius lines of design-notes define the spacing scale.
+const spacingLine = /boşluk|köşe|kenar|spacing|space|radius|gap/i;
+const sizePattern = /\b((?:margin|padding|gap|border-radius|borderRadius)[\w-]*)\s*:\s*['"]?(-?\d+(?:\.\d+)?)(px|rem|em)?(?![\w%.])/g;
+const comment = /^\s*(?:\/\/|\/\*|\*)/;
 const emptyCatch = /catch\s*(?:\([^)]*\))?\s*\{\s*\}/g;
 const iconButton = /<(button|Pressable|TouchableOpacity|IconButton)\b([^>]*)>\s*<(?:svg|[A-Z]\w*Icon)\b/g;
 const labelled = /\b(?:aria-label|accessibilityLabel|title)\s*=/;
 const LIMIT = 60;
 
 function normalizeColor(value) {
-  const v = value.toLowerCase().replace(/\s+/g, '');
+  const v = value.toLowerCase().replace(/\s+/g, ' ').trim();
   if (/^#[0-9a-f]{3,4}$/.test(v)) return '#' + [...v.slice(1)].map(c => c + c).join('');
-  return v;
+  const rgb = v.match(/^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)\s*(?:[,/]\s*(1|1\.0+|100%))?\s*\)$/);
+  if (rgb && rgb.slice(1, 4).every(n => Number(n) <= 255)) {
+    return '#' + rgb.slice(1, 4).map(n => Number(n).toString(16).padStart(2, '0')).join('');
+  }
+  return v.replace(/\s+/g, '');
 }
+
+// Sizes keep their unit; px and unitless are the same.
+const sizeKey = (n, unit = '') => `${Number(n)}${unit === 'px' ? '' : unit}`;
+const unitOf = key => key.replace(/^-?[\d.]+/, '');
 
 export function parseTokens(notes) {
   const colors = new Set();
   const sizes = new Set();
-  for (const [, value] of String(notes).matchAll(tokenPattern)) {
-    if (value.startsWith('#') || /^(?:rgb|hsl)/i.test(value)) colors.add(normalizeColor(value));
-    else sizes.add(Number.parseFloat(value));
+  for (const line of String(notes).split('\n')) {
+    for (const [, value] of line.matchAll(tokenPattern)) {
+      if (value.startsWith('#') || /^(?:rgb|hsl)/i.test(value)) colors.add(normalizeColor(value));
+      else if (spacingLine.test(line)) {
+        const [, n, unit] = value.match(/^(-?[\d.]+)(px|rem|em)?$/);
+        sizes.add(sizeKey(n, unit));
+      }
+    }
   }
   return { colors, sizes };
 }
@@ -36,15 +53,19 @@ const lineAt = (text, index) => text.slice(0, index).split('\n').length;
 function scanText(file, text, { colors, sizes }) {
   const found = [];
   const add = (rule, line, value) => found.push({ rule, file, line, value });
+  const units = new Set([...sizes].map(unitOf));
   text.split('\n').forEach((source, i) => {
     const line = i + 1;
-    if (colors.size) {
-      for (const [value] of source.matchAll(colorPattern)) if (!colors.has(normalizeColor(value))) add('renk', line, value);
-    }
-    if (sizes.size) {
-      for (const [, prop, n, px = ''] of source.matchAll(sizePattern)) {
-        if (Number(n) !== 0 && !sizes.has(Number(n))) add('boşluk', line, `${prop}: ${n}${px}`);
+    const code = !comment.test(source);
+    if (code && colors.size) {
+      for (const [value] of source.matchAll(colorPattern)) {
+        if (!/var\(|\$\{/.test(value) && !colors.has(normalizeColor(value))) add('renk', line, value);
       }
+    }
+    // Only units the design system defines are judged; others (em, %, vh) are left alone.
+    for (const [, prop, n, unit = ''] of code ? source.matchAll(sizePattern) : []) {
+      const key = sizeKey(n, unit);
+      if (Number(n) !== 0 && units.has(unitOf(key)) && !sizes.has(key)) add('boşluk', line, `${prop}: ${n}${unit}`);
     }
     if (source.includes('console.log(')) add('console', line, 'console.log');
     const todo = source.match(/\b(TODO|FIXME)\b/);

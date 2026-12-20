@@ -110,6 +110,8 @@ test('both hosts share one policy and Claude commands keep the main model', () =
   assert.match(read('commands/feature.md'), /agent_attempts/);
   const flow = read('commands/flow-review.md');
   for (const term of [/record-flow/, /flow-scan\.mjs/, /blueprint:flow-walker/, /gez/]) assert.match(flow, term);
+  for (const file of ['commands/flow-review.md', 'agents/flow-walker.md']) assert.doesNotMatch(read(file), /final irreversible/);
+  assert.match(read('agents/flow-walker.md'), /local address/);
   const walker = frontmatter(read('agents/flow-walker.md'));
   assert.equal(field(walker, 'model'), 'sonnet');
   assert.equal(field(walker, 'tools'), null);

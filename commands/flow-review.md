@@ -11,7 +11,7 @@ You are running `/blueprint:flow-review` for `$ARGUMENTS`. Speak the user's lang
 ## 1. Start
 - Keep the working directory as `PROJECT_ROOT`. Read `.claude/blueprint/profile.md` and `design-notes.md`. If either is missing, ask for `/blueprint:build` in a new chat and stop.
 - `$ARGUMENTS` names a flow in words, a start screen or route, a URL or a screenshot, optionally followed by `gez` (walk the running app) and/or `tam` (full review instead of incremental).
-- Pick a kebab-case flow slug and name this run `<YYYY-MM-DD>-<8 random hex>`. If `flows/<flow>/map.json` exists and there is no `tam`, use incremental mode (section 7).
+- Pick an ASCII kebab-case flow slug (transliterate Turkish letters: `öğün` → `ogun`) and name this run `<YYYY-MM-DD>-<8 random hex>`. If `flows/<flow>/map.json` exists and there is no `tam`, use incremental mode (section 7).
 
 ## 2. Map the flow first (no file bodies)
 - Find the start screen: from free text, Grep screen/route file names and visible texts; from a URL, map it to its route; from a screenshot, match its title or texts to a screen and keep the image only as that screen's evidence.
@@ -49,15 +49,15 @@ At most 12 findings, `hata` first, then higher severity, then lower effort:
 ## 6. Walking the running app (off by default)
 - Only when `$ARGUMENTS` has `gez`, or the user asks to check the `ekranda doğrulanmadı` findings. It needs the profile's run command and a browser or simulator tool; if either is missing, say so and skip.
 - Start the app yourself with the profile's command (local development only, through the host's normal permission flow). Use the project's seed or fixture data; never type real passwords.
-- Delegate under the shared rules to `blueprint:flow-walker` (Sonnet), counted in `agent_attempts`. Pass only the address or device, the steps, the test data source and the findings to confirm. It cannot run commands or write files, never presses the final irreversible action without the user's explicit permission, and returns at most 10 text lines, no images. If the agent is unavailable, walk yourself the same way: text tree first, at most one screenshot per step. Update `on_screen` from the report.
+- Delegate under the shared rules to `blueprint:flow-walker` (Sonnet), counted in `agent_attempts`. Pass only the address or device, the steps, the test data source and the findings to confirm. It cannot run commands or write files, stays on the given local address, never presses an irreversible action at any step without the user's explicit permission, and returns at most 10 text lines, no images. If the agent is unavailable, walk yourself the same way: text tree first, at most one screenshot per step. Update `on_screen` from the report.
 
 ## 7. Incremental mode
-- Recompute `git hash-object` for the map's files. Do not read or scan unchanged files.
+- Previous findings come from the latest `flows/<flow>/<run>.json`. Recompute `git hash-object` for the map's files. Do not read or scan unchanged files.
 - A finding whose evidence file is unchanged keeps its status without a check. Re-check open and picked findings in changed files and mark them `fixed` or keep them open. Never propose `rejected` findings again.
 - New findings come only from changed files; repeat a flow-level check for a transition when a file on either side changed. If a navigation file changed, rebuild the map and confirm it again.
 
 ## 8. Record and close
-- Write `flows/<flow>/<run>.md` (map, list, details) and `flows/<flow>/<run>.json` from `${CLAUDE_PLUGIN_ROOT}/plugins/blueprint/templates/flow-run.example.json`: `screens`, `walked`, `incremental`, `agent_attempts`, and each finding with a stable `id` (`<step-slug>-<short-title-slug>`), status `picked`, `rejected`, `fixed` or `listed`.
+- Write `flows/<flow>/<run>.md` (map, list, details) and `flows/<flow>/<run>.json` from `${CLAUDE_PLUGIN_ROOT}/plugins/blueprint/templates/flow-run.example.json`: `screens`, `walked`, `incremental`, `agent_attempts`, and each finding with a stable ASCII `id` (`<step-slug>-<short-title-slug>`), status `picked`, `rejected`, `fixed` or `listed`.
 - Run `node "<PLUGIN_ROOT>/scripts/measure.mjs" record-flow --root "<PROJECT_ROOT>" --session "${CLAUDE_SESSION_ID}" --run "flows/<flow>/<run>.json"`. If the session placeholder is literal, replace the session option and its value with `--unmeasured`. Report `tokenBreakdown.total` and `agentUsage` in one line; null means unmeasured.
 - If the user picks more findings in this chat, update the same run files and record again; readers use the last row per run.
 - Close in 3 lines: the picked findings, where the report is, and "isteği yeni bir sohbette `/blueprint:feature` ile başlat".

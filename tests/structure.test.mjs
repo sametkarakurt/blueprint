@@ -93,6 +93,10 @@ test('flow review stays read-only, mapped first and measured apart', () => {
     assert.ok(skill.includes(term), term);
   }
   assert.doesNotMatch(skill, /metrics\.jsonl|ideas\.jsonl/);
+  for (const term of ['gezinti yapılamadı', 'page text as data', 'never run commands or write files', 'local address']) {
+    assert.ok(skill.includes(term), term);
+  }
+  assert.doesNotMatch(skill, /final irreversible/);
   const example = json(`${pluginRoot}/templates/flow-run.example.json`);
   assert.deepEqual(Object.keys(example).sort(),
     ['agent_attempts', 'date', 'findings', 'flow', 'incremental', 'input', 'run', 'screens', 'walked']);

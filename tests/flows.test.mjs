@@ -20,9 +20,10 @@ test('a valid run passes', () => {
   assert.doesNotThrow(() => validateFlowRun(run(), 'beslenme', 'r1'));
 });
 
-test('fixed findings do not count toward the 12-item short list', () => {
+test('fixed and rejected findings do not count toward the 12-item short list', () => {
   const findings = [...Array.from({ length: 12 }, () => finding({ status: 'listed' })),
-    ...Array.from({ length: 3 }, () => finding({ status: 'fixed' }))];
+    ...Array.from({ length: 3 }, () => finding({ status: 'fixed' })),
+    ...Array.from({ length: 3 }, () => finding({ status: 'rejected' }))];
   assert.doesNotThrow(() => validateFlowRun(run({ findings }), 'beslenme', 'r1'));
 });
 
