@@ -4,7 +4,7 @@ Apply these rules to Build, Discover, Flow Review, Feature and Feature Review in
 
 ## Scope and agents
 
-Start solo. Choose the smallest applicable scope before delegating. Count the main agent and every subagent spawn across the task, including failed attempts and completed agents. Reuse agents. Tests, review, revisions and retries never reset the limit.
+Start solo. Choose the smallest applicable scope before delegating. Count the main agent and every subagent spawn across the task, including failed attempts and completed agents. Reuse agents. Tests, review, revisions and retries never reset the limit. When a subagent or external coding job fails or its output is rejected, add a one-line reason to the work card before relaunching. Ask the user before a relaunch that would exceed the limit.
 
 | Scope | Example | Maximum including main |
 | --- | --- | ---: |
@@ -32,8 +32,9 @@ Choose an available equivalent for the task. Never automatically escalate to Ast
 
 ## Discovery, design and verification
 
+- Start each Feature in a fresh session. If a Feature already finished in the current session, suggest a new session before starting: carried context multiplies cached input for every later turn.
 - Use saved task decisions, `profile.md` and design notes from the active host’s state directory (`.codex/blueprint/` or `.claude/blueprint/`). Reuse confirmed facts. Verify current paths, conflicting or stale evidence, changed contracts and safety-sensitive assumptions at their source. Keep mandatory reads. Do not repeat full scans or re-read unchanged files. Limit command output to relevant excerpts, exit codes and short summaries.
-- Ask only unresolved questions. If a substantial screen addition could be expanded or compact, show both footprints in the first preview when the choice is open. Respect supplied references, existing approvals, project design tokens and accessibility requirements.
+- Ask only unresolved questions. If a substantial screen addition could be expanded or compact, show both footprints in the first preview when the choice is open. Respect supplied references, existing approvals, project design tokens and accessibility requirements. Revise a mock by editing only the changed option or section; never rewrite the whole file.
 - For code, start with a failing targeted test, then fix and rerun affected checks. Iterate with targeted tests. Before delivery run required full suites, type checks, lint, builds, audits, integration, security, accessibility and E2E checks applicable to the changed areas. Verify visual work on a running preview when possible. Rerun affected gates after later edits. Record skipped, failed and blocked checks accurately. Token economy never relaxes verification.
 - Count failed test runs per area once per invocation. Classify an expected TDD failure only when it failed for the intended missing behavior. A mixed or unrelated failure is unexpected. Keep baseline audit issues and blocked checks distinct. Do not claim savings without comparable measurements.
 
