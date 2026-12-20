@@ -71,8 +71,9 @@ test('all entry points share portable delegation, discovery and verification rul
   const rules = read(`${pluginRoot}/workflow.md`);
   for (const term of ['list_agent_models', 'fork_turns="none"', 'Luna', 'Terra', 'Sol', 'Astra',
     'main agent', 'targeted', 'full suites', 'profile.md', 'failed attempts',
-    'Make the choice visible', 'Model recommendation:', 'active model',
-    'ask the user whether to switch manually', "Wait for the user's answer before continuing"]) assert.ok(rules.includes(term), term);
+    'Make the choice visible', 'Model recommendation:', 'active model', 'task-specific reason',
+    'send_message_to_thread', 'CODEX_THREAD_ID', 'thinking', 'same thread',
+    "Wait for the user's answer before continuing"]) assert.ok(rules.includes(term), term);
   assert.doesNotMatch(rules, /\/Users\/|kochivo/i);
   assert.match(read(`${pluginRoot}/skills/feature/SKILL.md`), /expected_red/);
   assert.match(read(`${pluginRoot}/skills/feature-review/SKILL.md`), /--since/);
@@ -85,14 +86,16 @@ test('every Codex skill requires a model and effort decision before project work
     assert.ok(gate, `${name} has no startup model check`);
     assert.match(gate, /before reading project files or claiming a session/);
     assert.match(gate, /either setting differs or is unknown/);
-    assert.match(gate, /ask the user and end the turn/);
+    assert.match(gate, /offer automatic switching/);
     assert.match(gate, /explicitly chooses to continue/);
+    assert.doesNotMatch(gate, /switch manually/);
     const workHeading = name === 'feature-review' ? '## Gather evidence' : '## Start';
     assert.ok(skill.indexOf('## Required model and effort check') < skill.indexOf(workHeading), `${name} starts work before the model check`);
   }
   const rules = read(`${pluginRoot}/workflow.md`);
   assert.match(rules, /either setting differs or is unknown/);
-  assert.match(rules, /wait until the user confirms the switch/);
+  assert.match(rules, /verify the new turn/);
+  assert.match(rules, /at most one automatic switch attempt/);
 });
 
 test('discover stays read-only, cached and measured apart from features', () => {

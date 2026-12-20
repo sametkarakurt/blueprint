@@ -136,9 +136,9 @@ async function readRollout(path, id, scope) {
   } finally { source.destroy(); }
 }
 
-function* rolloutFiles(env) {
+function* rolloutFiles(env, stores = ['sessions', 'archived_sessions']) {
   const home = env.CODEX_HOME || join(homedir(), '.codex');
-  for (const store of ['sessions', 'archived_sessions']) {
+  for (const store of stores) {
     let files;
     try { files = readdirSync(join(home, store), { recursive: true, withFileTypes: true }); }
     catch (error) {
@@ -149,6 +149,46 @@ function* rolloutFiles(env) {
       if (file.isFile() && file.name.startsWith('rollout-') && file.name.endsWith('.jsonl')) yield file;
     }
   }
+}
+
+const effortLevels = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']);
+const settingId = value => typeof value === 'string' && /^[a-zA-Z0-9_.-]{1,128}$/.test(value) ? value : null;
+
+async function readTurnSettings(path, id) {
+  const source = createReadStream(path, { flags: constants.O_RDONLY | constants.O_NOFOLLOW });
+  let owned = false;
+  let settings = null;
+  try {
+    for await (const line of createInterface({ input: source, crlfDelay: Infinity })) {
+      if (!owned && !line.includes('"session_meta"')) return null;
+      if (owned && !line.includes('"turn_context"')) continue;
+      let entry;
+      try { entry = JSON.parse(line); } catch { continue; }
+      if (!owned) {
+        if (entry.type !== 'session_meta' || entry.payload?.id !== id) return null;
+        owned = true;
+      } else if (entry.type === 'turn_context') {
+        const { turn_id, model, effort } = entry.payload ?? {};
+        settings = { turnId: settingId(turn_id), model: settingId(model), effort: effortLevels.has(effort) ? effort : null };
+      }
+    }
+    return settings;
+  } catch (error) {
+    if (['ENOENT', 'EACCES', 'EPERM', 'ELOOP'].includes(error.code)) return null;
+    throw error;
+  } finally { source.destroy(); }
+}
+
+// Inspect only the current thread's live rollout and return settings, never its messages.
+export async function threadSettings(id, env = process.env) {
+  if (id) {
+    for (const file of rolloutFiles(env, ['sessions'])) {
+      if (!file.name.endsWith(`-${id}.jsonl`)) continue;
+      const settings = await readTurnSettings(join(file.parentPath, file.name), id);
+      if (settings) return { threadId: id, ...settings };
+    }
+  }
+  return { threadId: id, turnId: null, model: null, effort: null };
 }
 
 export async function threadUsage(id, env = process.env) {

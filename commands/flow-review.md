@@ -1,6 +1,8 @@
 ---
 description: Blueprint flow review. Maps one multi-screen user flow, confirms the map, runs a zero-token scanner and targeted reads, and lists bugs, gaps and improvements with evidence. Read-only; live walk off by default; hands the picked findings to /blueprint:feature.
 argument-hint: "<akış adı | başlangıç ekranı | URL | ekran görüntüsü> [gez] [tam]"
+model: haiku
+effort: low
 allowed-tools: Agent, AskUserQuestion, Read, Write, Glob, Grep, Bash
 ---
 
@@ -8,7 +10,7 @@ Read and apply `${CLAUDE_PLUGIN_ROOT}/plugins/blueprint/workflow.md` once. If th
 
 ## Required model and effort check
 
-On a new task, before inspecting the project, read the shared workflow from the installed plugin root. Show the recommended main model and effort, the reason, and the active model and effort. If either setting differs or is unknown and you cannot apply and verify the recommendation, ask the user and end the turn: switch to the recommended settings manually, or continue with the current settings? Do not start work until the user confirms the switch or explicitly chooses to continue. When both settings already match, state that and proceed. If the shared file is unavailable, stop and report the missing path. Resume an already resolved choice for the same task.
+On a new task, before inspecting the project, read the shared workflow from the installed plugin root. Explain the recommended model and effort, why they fit the particular task, and the active settings, including the native per-turn defaults. If either setting differs or is unknown, offer automatic switching when the host supports it and current settings as another choice. Apply and verify the approved choice. If automatic switching is unavailable or fails, explain the limitation and wait until the user explicitly chooses to continue with the current settings or stop. Do not ask the user to change settings themselves. When both settings match, report them and proceed. If the shared file is unavailable, stop and report the missing path. Resume an already resolved choice for the same task.
 
 You are running `/blueprint:flow-review` for `$ARGUMENTS`. Speak the user's language (Turkish unless they write otherwise). Keep messages short. Never edit product code; write only under `.claude/blueprint/flows/` and `.claude/blueprint/flows.jsonl`. Token economy is a hard requirement: follow the budgets below. One run reviews one flow of at most 8 screens.
 

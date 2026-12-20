@@ -1,6 +1,8 @@
 ---
 description: Blueprint project setup. Scans the project, asks only what the code cannot answer (inconsistent or missing design and structure decisions), and writes .claude/blueprint/profile.md and design-notes.md. Run once per project.
 argument-hint: "[güncelle]"
+model: sonnet
+effort: medium
 allowed-tools: Agent, AskUserQuestion, Read, Write, Edit, Glob, Grep, Bash
 ---
 
@@ -8,7 +10,7 @@ Read and apply `${CLAUDE_PLUGIN_ROOT}/plugins/blueprint/workflow.md` once, inclu
 
 ## Required model and effort check
 
-On a new task, before inspecting the project, read the shared workflow from the installed plugin root. Show the recommended main model and effort, the reason, and the active model and effort. If either setting differs or is unknown and you cannot apply and verify the recommendation, ask the user and end the turn: switch to the recommended settings manually, or continue with the current settings? Do not start work until the user confirms the switch or explicitly chooses to continue. When both settings already match, state that and proceed. If the shared file is unavailable, stop and report the missing path. Resume an already resolved choice for the same task.
+On a new task, before inspecting the project, read the shared workflow from the installed plugin root. Explain the recommended model and effort, why they fit the particular task, and the active settings, including the native per-turn defaults. If either setting differs or is unknown, offer automatic switching when the host supports it and current settings as another choice. Apply and verify the approved choice. If automatic switching is unavailable or fails, explain the limitation and wait until the user explicitly chooses to continue with the current settings or stop. Do not ask the user to change settings themselves. When both settings match, report them and proceed. If the shared file is unavailable, stop and report the missing path. Resume an already resolved choice for the same task.
 
 You are running `/blueprint:build`: Blueprint's one-time project setup. Talk to the user in their language (Turkish unless they write otherwise). Keep messages short.
 

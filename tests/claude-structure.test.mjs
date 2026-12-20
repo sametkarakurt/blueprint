@@ -93,24 +93,29 @@ test('codex prompt template has all placeholders', () => {
   }
 });
 
-test('both hosts share one policy and Claude commands leave model choice to the shared workflow', () => {
+test('both hosts share one policy and Claude commands set native per-turn defaults', () => {
   const read = file => readFileSync(join(root, file), 'utf8');
-  for (const name of ['build', 'discover', 'feature', 'feature-review', 'flow-review']) {
+  const defaults = { build: ['sonnet', 'medium'], discover: ['haiku', 'low'], feature: ['sonnet', 'medium'],
+    'feature-review': ['sonnet', 'medium'], 'flow-review': ['haiku', 'low'] };
+  for (const [name, [model, effort]] of Object.entries(defaults)) {
     const command = read('commands/' + name + '.md');
     assert.match(command, /plugins\/blueprint\/workflow\.md/);
-    assert.equal(field(frontmatter(command), 'model'), null);
+    assert.equal(field(frontmatter(command), 'model'), model);
+    assert.equal(field(frontmatter(command), 'effort'), effort);
     assert.doesNotMatch(command, /three times in parallel|[Dd]ispatch `blueprint:|do not explore/);
     const gate = command.match(/## Required model and effort check\n\n([\s\S]+?)(?=\n#)/)?.[1];
     assert.ok(gate, `${name} has no startup model check`);
     assert.match(gate, /before inspecting the project/);
     assert.match(gate, /either setting differs or is unknown/);
-    assert.match(gate, /ask the user and end the turn/);
+    assert.match(gate, /offer automatic switching/);
+    assert.doesNotMatch(gate, /switch manually/);
   }
   const policy = read('plugins/blueprint/workflow.md');
   for (const family of ['Haiku','Sonnet','Opus','Astra']) assert.ok(policy.includes(family));
   assert.match(policy, /Make the choice visible/);
   assert.match(policy, /Model recommendation:/);
-  assert.match(policy, /ask the user whether to switch manually/);
+  assert.match(policy, /task-specific reason/);
+  assert.match(policy, /per-turn defaults/);
   assert.match(policy, /Wait for the user's answer before continuing/);
   assert.match(read('commands/feature-review.md'), /--since/);
   assert.match(read('commands/discover.md'), /record-ideas/);

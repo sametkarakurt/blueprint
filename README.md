@@ -48,7 +48,7 @@ Tüm komutlar [ortak kuralları](plugins/blueprint/workflow.md) kullanır. Mevcu
 
 Ajan sınırları ve model tercihleri için tek kaynak `plugins/blueprint/workflow.md` dosyasıdır. Claude paketi bu dosyayı depo kökünden, Codex paketi kendi kökünden okur. İki ortam da aynı ölçüm doğrulamasını ve karşılaştırma kodunu kullanır. Kurulu kopyalar güncellenirken her iki paketi aynı kaynak sürümünden yenile.
 
-Her yeni Blueprint işi, proje incelemesinden önce önerilen ana model ve eforu mevcut ayarlarla karşılaştırır. Farklı veya bilinmeyen bir ayar varsa eklenti öneriyi uygulayıp doğrulayamadığında model değişikliğini yapmanı ya da mevcut ayarla devam etmeyi seçmeni ister. Seçimin netleşince işe başlar.
+Her yeni Blueprint işi önerilen ana modeli ve eforu, göreve özgü gerekçesini ve etkin ayarları proje incelemesinden önce gösterir. Codex Desktop otomatik geçiş aracını sunuyorsa onayınla aynı sohbette önerilen model ve eforla yeni bir tur başlatır. Sonraki turda etkin ayarları doğrular. Claude Code'un açık Blueprint komutları kendi turu için yerleşik model ve efor varsayılanlarını tanımlar. Otomatik geçiş desteklenmez veya doğrulanamazsa Blueprint mevcut ayarlarla devam etme ya da durma seçeneği sunar.
 
 Her iş tek ajanla başlar. Sınırlar iş akışı talimatıdır. Claude uzmanlarının model alanları varsayılan seçimlerdir. Yetkili bir görev için izin verilen model doğrulanamazsa ana ajan devam eder. Claude üzerinden harici Codex çalıştırılması kullanıcının açık isteğine bağlıdır ve ajan sınırına dahildir.
 

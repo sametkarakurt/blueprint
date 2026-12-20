@@ -1,12 +1,12 @@
 {
   "name": "blueprint",
   "owner": { "name": "Samet Karakurt" },
-  "metadata": { "description": "Local marketplace for the blueprint plugin.", "version": "0.4.4" },
+  "metadata": { "description": "Local marketplace for the blueprint plugin.", "version": "0.4.5" },
   "plugins": [
     {
       "name": "blueprint",
       "description": "Decide before you code: project profile, task-sized features, shared agent policy, measured tokens.",
-      "version": "0.4.4",
+      "version": "0.4.5",
       "source": "./"
     }
   ]

@@ -7,7 +7,7 @@ Read and apply the [shared Blueprint workflow](../../workflow.md) once before st
 
 ## Required model and effort check
 
-On a new task, before reading project files or claiming a session, resolve and read the shared workflow relative to the actual installed skill. Show the recommended main model and effort, the reason, and the active model and effort. If either setting differs or is unknown and you cannot apply and verify the recommendation, ask the user and end the turn: switch to the recommended settings manually, or continue with the current settings? Do not start work until the user confirms the switch or explicitly chooses to continue. When both settings already match, state that and proceed. If the shared file is unavailable, stop and report the missing path. Resume an already resolved choice for the same task.
+On a new task, before reading project files or claiming a session, read the shared workflow relative to the actual installed skill and run its `model-status.mjs` check. Explain the recommended model and effort, why they fit the particular task, and the active settings. If either setting differs or is unknown, offer automatic switching and current settings when supported. After explicit approval, follow the shared Codex Desktop same-thread continuation instructions, then verify the new turn before work. If switching is unavailable or fails, explain the limitation and wait until the user explicitly chooses to continue with the current settings or stop. Do not ask the user to change settings themselves. When both settings match, report them and proceed. If the shared file is unavailable, stop and report the missing path. Resume an already resolved choice for the same task.
 
 # Blueprint flow review
 
