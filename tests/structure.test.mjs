@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { validateFlowRun } from '../plugins/blueprint/scripts/lib/flows.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (path) => readFileSync(join(root, path), 'utf8');
 const json = (path) => JSON.parse(read(path));
-const skillNames = ['build', 'discover', 'feature', 'feature-review'];
+const skillNames = ['build', 'discover', 'feature', 'feature-review', 'flow-review'];
 const pluginRoot = 'plugins/blueprint';
 
 test('the Codex marketplace resolves the Blueprint manifest and all skills', () => {
@@ -48,7 +49,7 @@ test('only the active Codex session can write code through Blueprint', () => {
 });
 
 test('workflow templates include the work card gate and Codex result schema', () => {
-  for (const path of ['profile.md', 'design-notes.md', 'card.md', 'result.example.json', 'ideas-run.example.json']) {
+  for (const path of ['profile.md', 'design-notes.md', 'card.md', 'result.example.json', 'ideas-run.example.json', 'flow-run.example.json']) {
     assert.ok(existsSync(join(root, pluginRoot, 'templates', path)), `templates/${path} missing`);
   }
   assert.match(read(`${pluginRoot}/templates/card.md`).trim().split('\n').at(-1), /^AÇIK SORU: /);
@@ -83,4 +84,17 @@ test('discover stays read-only, cached and measured apart from features', () => 
   assert.doesNotMatch(skill, /metrics\.jsonl/);
   const example = json(`${pluginRoot}/templates/ideas-run.example.json`);
   assert.deepEqual(Object.keys(example).sort(), ['agent_attempts', 'date', 'focus', 'ideas', 'market_refreshed', 'run']);
+});
+
+test('flow review stays read-only, mapped first and measured apart', () => {
+  const skill = read(`${pluginRoot}/skills/flow-review/SKILL.md`);
+  for (const term of ['claim flow-review', 'record-flow', 'flow-scan.mjs', 'map.json', 'flows.jsonl', 'gez', 'tam',
+    'ekranda doğrulanmadı', 'Terra', 'blueprint:feature', '8', '12']) {
+    assert.ok(skill.includes(term), term);
+  }
+  assert.doesNotMatch(skill, /metrics\.jsonl|ideas\.jsonl/);
+  const example = json(`${pluginRoot}/templates/flow-run.example.json`);
+  assert.deepEqual(Object.keys(example).sort(),
+    ['agent_attempts', 'date', 'findings', 'flow', 'incremental', 'input', 'run', 'screens', 'walked']);
+  assert.doesNotThrow(() => validateFlowRun(example, example.flow, example.run));
 });

@@ -1,0 +1,6 @@
+interface:
+  display_name: "Blueprint Flow Review"
+  short_description: "Bir kullanıcı akışındaki hataları, eksikleri ve iyileştirmeleri bul"
+  default_prompt: "Bu projedeki bir akışı $blueprint:flow-review ile incele ve hataları, eksikleri, iyileştirmeleri sırala."
+policy:
+  allow_implicit_invocation: false

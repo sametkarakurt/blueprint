@@ -1,0 +1,15 @@
+{
+  "run": "2026-12-20-a1b2c3d4",
+  "date": "2026-12-20T10:00:00Z",
+  "flow": "beslenme-programi-olusturma",
+  "input": "beslenme programı oluşturma",
+  "incremental": false,
+  "walked": false,
+  "screens": 5,
+  "agent_attempts": 0,
+  "findings": [
+    { "id": "alerjiler-geri-veri-kaybi", "level": "akış", "type": "hata", "step": "Alerjiler → geri → Öğün tercihleri", "title": "Seçimler sıfırlanıyor", "evidence": "MealPrefs.tsx:41", "severity": 3, "effort": 1, "on_screen": "gerekmez", "status": "picked" },
+    { "id": "onizleme-ilerleme-gostergesi", "level": "akış", "type": "iyileştirme", "step": "Hedef seçimi → Önizleme", "title": "Kaçıncı adımda olunduğu görünmüyor", "evidence": "GoalStep.tsx:12", "severity": 2, "effort": 1, "on_screen": "doğrulanmadı", "status": "listed" },
+    { "id": "onizleme-bos-durum", "level": "ekran", "type": "eksik", "step": "Önizleme", "title": "Öğün yoksa boş durum yok", "evidence": "Preview.tsx:30", "severity": 2, "effort": 1, "on_screen": "gerekmez", "status": "rejected" }
+  ]
+}
