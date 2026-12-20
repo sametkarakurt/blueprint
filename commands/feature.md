@@ -6,6 +6,10 @@ allowed-tools: Agent, AskUserQuestion, Read, Write, Edit, Glob, Grep, Bash
 
 Run `/blueprint:feature` for `$ARGUMENTS`. Speak the user's language. Resolve `${CLAUDE_PLUGIN_ROOT}` to the active plugin root. If unexpanded, locate the installed copy. Read and apply `${CLAUDE_PLUGIN_ROOT}/plugins/blueprint/workflow.md` once, including for existing profiles.
 
+## Required model and effort check
+
+On a new task, before inspecting the project, read the shared workflow from the installed plugin root. Show the recommended main model and effort, the reason, and the active model and effort. If either setting differs or is unknown and you cannot apply and verify the recommendation, ask the user and end the turn: switch to the recommended settings manually, or continue with the current settings? Do not start work until the user confirms the switch or explicitly chooses to continue. When both settings already match, state that and proceed. If the shared file is unavailable, stop and report the missing path. Resume an already resolved choice for the same task.
+
 ## Start
 - Keep the initial working directory as `PROJECT_ROOT`. Use `git -C` for each repository. Read `.claude/blueprint/profile.md` and `design-notes.md`. If either is missing, request `/blueprint:build` in a new chat.
 - Use a short kebab-case slug. Keep the artifacts under `.claude/blueprint/features/<slug>/`. Continue same-feature fixes here. Unrelated work needs a new chat.

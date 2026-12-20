@@ -28,6 +28,8 @@ codex plugin add blueprint@blueprint-local
 
 Yeni bir Codex sohbeti aç. Desktop kullanıyorsan uygulamayı yeniden açıp **Skills** bölümünde Blueprint'i seç. CLI'da skill'i `$` ile çağırabilir veya `/skills` menüsünden seçebilirsin.
 
+Yeni sürümü kurmak için `codex plugin add blueprint@blueprint-local` komutunu tekrar çalıştır. Desktop'u kapatıp yeniden aç ve eski skill seçimini yeni sohbetten tekrar yap. Açık sohbetlerdeki skill bağlantıları önceki sürümün önbellek yolunu gösterebilir.
+
 ## Codex komutları
 
 | Skill | Ne yapar |
@@ -45,6 +47,8 @@ Her yeni Build veya Feature için ayrı sohbet aç. Aynı işle ilgili düzeltme
 Tüm komutlar [ortak kuralları](plugins/blueprint/workflow.md) kullanır. Mevcut proje profillerini yeniden oluşturmak gerekmez. Daha sıkı proje ve ortam kuralları korunur.
 
 Ajan sınırları ve model tercihleri için tek kaynak `plugins/blueprint/workflow.md` dosyasıdır. Claude paketi bu dosyayı depo kökünden, Codex paketi kendi kökünden okur. İki ortam da aynı ölçüm doğrulamasını ve karşılaştırma kodunu kullanır. Kurulu kopyalar güncellenirken her iki paketi aynı kaynak sürümünden yenile.
+
+Her yeni Blueprint işi, proje incelemesinden önce önerilen ana model ve eforu mevcut ayarlarla karşılaştırır. Farklı veya bilinmeyen bir ayar varsa eklenti öneriyi uygulayıp doğrulayamadığında model değişikliğini yapmanı ya da mevcut ayarla devam etmeyi seçmeni ister. Seçimin netleşince işe başlar.
 
 Her iş tek ajanla başlar. Sınırlar iş akışı talimatıdır. Claude uzmanlarının model alanları varsayılan seçimlerdir. Yetkili bir görev için izin verilen model doğrulanamazsa ana ajan devam eder. Claude üzerinden harici Codex çalıştırılması kullanıcının açık isteğine bağlıdır ve ajan sınırına dahildir.
 

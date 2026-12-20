@@ -100,6 +100,11 @@ test('both hosts share one policy and Claude commands leave model choice to the 
     assert.match(command, /plugins\/blueprint\/workflow\.md/);
     assert.equal(field(frontmatter(command), 'model'), null);
     assert.doesNotMatch(command, /three times in parallel|[Dd]ispatch `blueprint:|do not explore/);
+    const gate = command.match(/## Required model and effort check\n\n([\s\S]+?)(?=\n#)/)?.[1];
+    assert.ok(gate, `${name} has no startup model check`);
+    assert.match(gate, /before inspecting the project/);
+    assert.match(gate, /either setting differs or is unknown/);
+    assert.match(gate, /ask the user and end the turn/);
   }
   const policy = read('plugins/blueprint/workflow.md');
   for (const family of ['Haiku','Sonnet','Opus','Astra']) assert.ok(policy.includes(family));

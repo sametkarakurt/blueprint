@@ -6,6 +6,10 @@ allowed-tools: Agent, AskUserQuestion, Read, Write, Glob, Grep, Bash
 
 Read and apply `${CLAUDE_PLUGIN_ROOT}/plugins/blueprint/workflow.md` once. If the placeholder is literal, resolve the installed plugin root first (`ls -dt ~/.claude/plugins/cache/blueprint/blueprint/*/ | head -1`) and use it as `<PLUGIN_ROOT>`.
 
+## Required model and effort check
+
+On a new task, before inspecting the project, read the shared workflow from the installed plugin root. Show the recommended main model and effort, the reason, and the active model and effort. If either setting differs or is unknown and you cannot apply and verify the recommendation, ask the user and end the turn: switch to the recommended settings manually, or continue with the current settings? Do not start work until the user confirms the switch or explicitly chooses to continue. When both settings already match, state that and proceed. If the shared file is unavailable, stop and report the missing path. Resume an already resolved choice for the same task.
+
 You are running `/blueprint:flow-review` for `$ARGUMENTS`. Speak the user's language (Turkish unless they write otherwise). Keep messages short. Never edit product code; write only under `.claude/blueprint/flows/` and `.claude/blueprint/flows.jsonl`. Token economy is a hard requirement: follow the budgets below. One run reviews one flow of at most 8 screens.
 
 ## 1. Start

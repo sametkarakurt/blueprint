@@ -1,6 +1,6 @@
 {
   "name": "blueprint",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "description": "Decide before you code: project profile (/blueprint:build), task-sized features with design approval and measured usage (/blueprint:feature), low-cost feature discovery (/blueprint:discover), low-cost user-flow review (/blueprint:flow-review), and data-driven self-improvement (/blueprint:feature-review).",
   "author": { "name": "Samet Karakurt" }
 }

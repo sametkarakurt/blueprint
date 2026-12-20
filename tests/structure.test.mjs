@@ -78,6 +78,23 @@ test('all entry points share portable delegation, discovery and verification rul
   assert.match(read(`${pluginRoot}/skills/feature-review/SKILL.md`), /--since/);
 });
 
+test('every Codex skill requires a model and effort decision before project work', () => {
+  for (const name of skillNames) {
+    const skill = read(`${pluginRoot}/skills/${name}/SKILL.md`);
+    const gate = skill.match(/## Required model and effort check\n\n([\s\S]+?)(?=\n#)/)?.[1];
+    assert.ok(gate, `${name} has no startup model check`);
+    assert.match(gate, /before reading project files or claiming a session/);
+    assert.match(gate, /either setting differs or is unknown/);
+    assert.match(gate, /ask the user and end the turn/);
+    assert.match(gate, /explicitly chooses to continue/);
+    const workHeading = name === 'feature-review' ? '## Gather evidence' : '## Start';
+    assert.ok(skill.indexOf('## Required model and effort check') < skill.indexOf(workHeading), `${name} starts work before the model check`);
+  }
+  const rules = read(`${pluginRoot}/workflow.md`);
+  assert.match(rules, /either setting differs or is unknown/);
+  assert.match(rules, /wait until the user confirms the switch/);
+});
+
 test('discover stays read-only, cached and measured apart from features', () => {
   const skill = read(`${pluginRoot}/skills/discover/SKILL.md`);
   for (const term of ['claim discover', 'record-ideas', 'ideas/market.md', 'ideas.jsonl', '90', 'blueprint:feature']) {

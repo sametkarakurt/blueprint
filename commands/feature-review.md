@@ -6,6 +6,10 @@ allowed-tools: AskUserQuestion, Read, Write, Edit, Glob, Grep, Bash
 
 Read and apply `${CLAUDE_PLUGIN_ROOT}/plugins/blueprint/workflow.md` once, including for older projects. If the placeholder is literal, resolve the installed plugin root first.
 
+## Required model and effort check
+
+On a new task, before inspecting the project, read the shared workflow from the installed plugin root. Show the recommended main model and effort, the reason, and the active model and effort. If either setting differs or is unknown and you cannot apply and verify the recommendation, ask the user and end the turn: switch to the recommended settings manually, or continue with the current settings? Do not start work until the user confirms the switch or explicitly chooses to continue. When both settings already match, state that and proceed. If the shared file is unavailable, stop and report the missing path. Resume an already resolved choice for the same task.
+
 You are running `/blueprint:feature-review`. Talk in the user's language (Turkish unless they write otherwise). This command is not limited to one per chat.
 
 ## 1. Data

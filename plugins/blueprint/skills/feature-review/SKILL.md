@@ -5,6 +5,10 @@ description: Review prior Blueprint features using measured token usage and deli
 
 Read and apply the [shared Blueprint workflow](../../workflow.md) once before starting this task. It applies even when the project profile predates these rules.
 
+## Required model and effort check
+
+On a new task, before reading project files or claiming a session, resolve and read the shared workflow relative to the actual installed skill. Show the recommended main model and effort, the reason, and the active model and effort. If either setting differs or is unknown and you cannot apply and verify the recommendation, ask the user and end the turn: switch to the recommended settings manually, or continue with the current settings? Do not start work until the user confirms the switch or explicitly chooses to continue. When both settings already match, state that and proceed. If the shared file is unavailable, stop and report the missing path. Resume an already resolved choice for the same task.
+
 # Blueprint feature review
 
 Use the current workspace as the project root and speak the user's language. This review can run in a thread that already has a build or feature.
