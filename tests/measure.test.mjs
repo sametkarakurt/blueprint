@@ -96,3 +96,36 @@ test('rejects a metrics journal symlink before writing', (t) => {
   assert.equal(record(cli, 'thread-one', path).status, 1);
   assert.equal(readFileSync(outside, 'utf8'), '');
 });
+
+const ideasRun = (state, slug, extra = {}) => {
+  mkdirSync(join(state, 'ideas'), { recursive: true });
+  writeFileSync(join(state, 'ideas', `${slug}.json`), JSON.stringify({ run: slug, date: '2026-12-20T10:00:00Z',
+    focus: 'ödeme', market_refreshed: false, agent_attempts: 0,
+    ideas: [{ title: 'Abonelik', group: 'segment', impact: 3, effort: 3, status: 'listed' }], ...extra }));
+  return `ideas/${slug}.json`;
+};
+
+test('record-ideas stores the discover thread delta in ideas.jsonl only', (t) => {
+  const { cli, rollout, state } = runtime(t);
+  const track = rollout('thread-one');
+  track.tokens(100, 50, 20, 5);
+  cli('session-lock.mjs', 'thread-one', 'claim', 'discover', 'r1');
+  track.tokens(140, 80, 30, 6);
+  const response = cli(script, 'thread-one', 'record-ideas', '--run', ideasRun(state, 'r1'));
+  assert.equal(response.status, 0);
+  assert.equal(response.body.usage.total, 50);
+  assert.deepEqual(response.body.agentUsage, []);
+  const [row] = readMetrics(join(state, 'ideas.jsonl'));
+  assert.equal(row.run, 'r1');
+  assert.equal(row.runtime, 'codex');
+  assert.equal(readMetrics(join(state, 'metrics.jsonl')).length, 0);
+});
+
+test('record-ideas does not borrow another claim and rejects invalid runs', (t) => {
+  const { cli, rollout, state } = runtime(t);
+  rollout('thread-one').tokens(100, 50, 20, 5);
+  claim(cli, 'thread-one', 'weekly-summary');
+  assert.equal(cli(script, 'thread-one', 'record-ideas', '--run', ideasRun(state, 'r1')).body.usage, null);
+  assert.equal(cli(script, 'thread-one', 'record-ideas', '--run', ideasRun(state, 'r2', { run: 'r3' })).status, 1);
+  assert.equal(cli(script, 'thread-one', 'record-ideas', '--run', '../x.json').status, 1);
+});

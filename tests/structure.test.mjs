@@ -7,10 +7,10 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (path) => readFileSync(join(root, path), 'utf8');
 const json = (path) => JSON.parse(read(path));
-const skillNames = ['build', 'feature', 'feature-review'];
+const skillNames = ['build', 'discover', 'feature', 'feature-review'];
 const pluginRoot = 'plugins/blueprint';
 
-test('the Codex marketplace resolves the Blueprint manifest and all three skills', () => {
+test('the Codex marketplace resolves the Blueprint manifest and all skills', () => {
   const catalog = json('.agents/plugins/marketplace.json');
   const entry = catalog.plugins.find(({ name }) => name === 'blueprint');
   assert.ok(entry);
@@ -48,7 +48,7 @@ test('only the active Codex session can write code through Blueprint', () => {
 });
 
 test('workflow templates include the work card gate and Codex result schema', () => {
-  for (const path of ['profile.md', 'design-notes.md', 'card.md', 'result.example.json']) {
+  for (const path of ['profile.md', 'design-notes.md', 'card.md', 'result.example.json', 'ideas-run.example.json']) {
     assert.ok(existsSync(join(root, pluginRoot, 'templates', path)), `templates/${path} missing`);
   }
   assert.match(read(`${pluginRoot}/templates/card.md`).trim().split('\n').at(-1), /^AÇIK SORU: /);
@@ -73,4 +73,14 @@ test('all entry points share portable delegation, discovery and verification rul
   assert.doesNotMatch(rules, /\/Users\/|kochivo/i);
   assert.match(read(`${pluginRoot}/skills/feature/SKILL.md`), /expected_red/);
   assert.match(read(`${pluginRoot}/skills/feature-review/SKILL.md`), /--since/);
+});
+
+test('discover stays read-only, cached and measured apart from features', () => {
+  const skill = read(`${pluginRoot}/skills/discover/SKILL.md`);
+  for (const term of ['claim discover', 'record-ideas', 'ideas/market.md', 'ideas.jsonl', '90', 'blueprint:feature']) {
+    assert.ok(skill.includes(term), term);
+  }
+  assert.doesNotMatch(skill, /metrics\.jsonl/);
+  const example = json(`${pluginRoot}/templates/ideas-run.example.json`);
+  assert.deepEqual(Object.keys(example).sort(), ['agent_attempts', 'date', 'focus', 'ideas', 'market_refreshed', 'run']);
 });

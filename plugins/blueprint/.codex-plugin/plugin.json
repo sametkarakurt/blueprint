@@ -1,7 +1,7 @@
 {
   "name": "blueprint",
-  "version": "0.2.0",
-  "description": "Profile a project, plan and implement changes in Codex, and review Blueprint's results.",
+  "version": "0.3.0",
+  "description": "Profile a project, discover differentiating features, plan and implement changes in Codex, and review Blueprint's results.",
   "author": {
     "name": "Samet Karakurt"
   },

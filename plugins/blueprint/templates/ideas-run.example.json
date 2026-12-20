@@ -1,0 +1,12 @@
+{
+  "run": "2026-12-20-a1b2c3d4",
+  "date": "2026-12-20T10:00:00Z",
+  "focus": null,
+  "market_refreshed": true,
+  "agent_attempts": 1,
+  "ideas": [
+    { "title": "Ekip hesabı ve rol bazlı erişim", "group": "segment", "impact": 3, "effort": 3, "status": "picked" },
+    { "title": "CSV dışa aktarma", "group": "temel", "impact": 2, "effort": 1, "status": "listed" },
+    { "title": "Haftalık otomatik özet e-postası", "group": "fark", "impact": 2, "effort": 2, "status": "rejected" }
+  ]
+}

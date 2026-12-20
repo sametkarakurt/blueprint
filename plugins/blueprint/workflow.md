@@ -1,6 +1,6 @@
 # Shared Blueprint workflow
 
-Apply these rules to Build, Feature and Feature Review in every project. Read this file once per task. Follow the host and project rules, including tighter limits, permissions and approvals. These defaults do not authorize delegation, external actions or changes to the user's configuration.
+Apply these rules to Build, Discover, Feature and Feature Review in every project. Read this file once per task. Follow the host and project rules, including tighter limits, permissions and approvals. These defaults do not authorize delegation, external actions or changes to the user's configuration.
 
 ## Scope and agents
 
@@ -21,7 +21,7 @@ Keep the main model unchanged. Before the first authorized delegation, check the
 
 | Delegated task | Codex | Claude Code | Effort if supported |
 | --- | --- | --- | --- |
-| File lookup, log summary, predefined checks | Luna | Haiku | low |
+| File lookup, log or web search summary, predefined checks | Luna | Haiku | low |
 | Simple edits, unit tests, documentation | Luna | Haiku | medium |
 | Visual checks, simulator and browser | Terra | Sonnet | low |
 | Implementation, design, integration tests, routine review | Sol | Sonnet | medium |

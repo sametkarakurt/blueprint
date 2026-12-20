@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// UserPromptSubmit hook: allows one /blueprint:feature or /blueprint:build per session.
+// UserPromptSubmit hook: allows one /blueprint:feature, /blueprint:build or /blueprint:discover per session.
 import { randomUUID } from 'node:crypto';
 import { stateDirectory } from '../plugins/blueprint/scripts/lib/state.mjs';
 import { readdirSync, statSync, unlinkSync, writeFileSync, renameSync } from 'node:fs';
@@ -9,7 +9,7 @@ import { blueprintHome, readJson, writeJson, readStdinJson, isMain } from './lib
 const MAX_AGE_MS = 30 * 86400000;
 
 export function parseCommand(prompt) {
-  const m = String(prompt ?? '').match(/^\s*\/(?:blueprint:)?(feature|build)(?:\s+([\s\S]*))?$/);
+  const m = String(prompt ?? '').match(/^\s*\/(?:blueprint:)?(feature|build|discover)(?:\s+([\s\S]*))?$/);
   if (!m) return null;
   return { command: m[1], args: (m[2] ?? '').trim() };
 }
@@ -38,7 +38,7 @@ export function handlePrompt(input, now = new Date()) {
       reason: `Bu sohbette zaten bir feature çalıştı: "${marker.title}". Yeni iş için /clear yaz ya da yeni sohbet aç.`,
     };
   }
-  const title = cmd.command === 'build' ? 'build' : cmd.args.slice(0, 60) || 'feature';
+  const title = cmd.command === 'feature' ? cmd.args.slice(0, 60) || 'feature' : cmd.command;
   const at = now.toISOString();
   const session = {
     command: cmd.command, title, at, session_id: input.session_id,

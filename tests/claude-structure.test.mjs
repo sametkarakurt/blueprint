@@ -95,7 +95,7 @@ test('codex prompt template has all placeholders', () => {
 
 test('both hosts share one policy and Claude commands keep the main model', () => {
   const read = file => readFileSync(join(root, file), 'utf8');
-  for (const name of ['build', 'feature', 'feature-review']) {
+  for (const name of ['build', 'discover', 'feature', 'feature-review']) {
     const command = read('commands/' + name + '.md');
     assert.match(command, /plugins\/blueprint\/workflow\.md/);
     assert.equal(field(frontmatter(command), 'model'), null);
@@ -104,6 +104,9 @@ test('both hosts share one policy and Claude commands keep the main model', () =
   const policy = read('plugins/blueprint/workflow.md');
   for (const family of ['Haiku','Sonnet','Opus','Astra']) assert.ok(policy.includes(family));
   assert.match(read('commands/feature-review.md'), /--since/);
+  assert.match(read('commands/discover.md'), /record-ideas/);
+  assert.match(read('commands/discover.md'), /blueprint:market-scout/);
+  assert.match(read('agents/market-scout.md'), /^tools: WebSearch$/m);
   assert.match(read('commands/feature.md'), /agent_attempts/);
   for (const agent of mdIn('agents')) assert.doesNotMatch(read(agent), /run-codex|Codex first/);
 });

@@ -142,3 +142,41 @@ test('unavailable session ID never borrows usage or merges two independent obser
   assert.equal(record().tokenBreakdown,null);
   assert.equal(record().count,2);
 });
+
+const ideasRun = (bp, extra = {}) => {
+  mkdirSync(join(bp, 'ideas'), { recursive: true });
+  writeFileSync(join(bp, 'ideas/r1.json'), JSON.stringify({ run: 'r1', date: '2026-12-20T10:00:00Z', focus: null,
+    market_refreshed: true, agent_attempts: 1,
+    ideas: [{ title: 'Takım alanı', group: 'segment', impact: 3, effort: 2, status: 'picked' }], ...extra }));
+};
+const discoverSession = (bp, command = 'discover') => {
+  writeFileSync(join(bp, 'current-session.json'),
+    JSON.stringify({ command, session_id: 'S', transcript_path: join(fx, 'main.jsonl') }));
+};
+
+test('record-ideas journals a measured discover run apart from feature metrics', () => {
+  const bp = join(cwd, '.claude/blueprint');
+  ideasRun(bp);
+  discoverSession(bp);
+  const r = cli('record-ideas', '--run', 'ideas/r1.json');
+  assert.equal(r.status, 0, r.stderr);
+  const body = JSON.parse(r.stdout);
+  assert.equal(body.tokenBreakdown.total, 4233);
+  const [row] = readFileSync(join(bp, 'ideas.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
+  assert.equal(row.run, 'r1');
+  assert.equal(row.runtime, 'claude');
+  assert.equal(row.usage.total, 4233);
+  assert.equal(row.ideas[0].status, 'picked');
+  assert.throws(() => readFileSync(join(bp, 'metrics.jsonl')), /ENOENT/);
+});
+
+test('record-ideas never borrows a feature session and rejects invalid runs', () => {
+  const bp = join(cwd, '.claude/blueprint');
+  ideasRun(bp);
+  discoverSession(bp, 'feature');
+  assert.equal(JSON.parse(cli('record-ideas', '--run', 'ideas/r1.json').stdout).tokenBreakdown, null);
+  ideasRun(bp, { ideas: [{ title: 'x', group: 'premium', impact: 1, effort: 1, status: 'listed' }] });
+  assert.equal(cli('record-ideas', '--run', 'ideas/r1.json').status, 1);
+  assert.equal(cli('record-ideas', '--run', 'features/x/result.json').status, 1);
+  assert.equal(readFileSync(join(bp, 'ideas.jsonl'), 'utf8').trim().split('\n').length, 1);
+});

@@ -44,9 +44,9 @@ function existingClaim(marker, command, slug) {
 
 async function main(args, root = process.cwd()) {
   const [action, command, slug = null, ...extra] = args;
-  if (action !== 'claim' || extra.length || !['build', 'feature'].includes(command) ||
+  if (action !== 'claim' || extra.length || !['build', 'feature', 'discover'].includes(command) ||
     (command === 'build' ? slug !== null : !slug || slug.length > 100 || !slugFormat.test(slug))) {
-    throw new Error('Usage: session-lock.mjs claim build | claim feature <slug>');
+    throw new Error('Usage: session-lock.mjs claim build | claim feature <slug> | claim discover <run>');
   }
   const id = threadId();
   if (!id) return { body: { status: 'unavailable', reason: 'CODEX_THREAD_ID is unavailable.' } };
@@ -56,7 +56,7 @@ async function main(args, root = process.cwd()) {
 
   const dir = stateDirectory(root, ['sessions'], true);
   const startedAt = new Date().toISOString();
-  const baseline = command === 'feature' ? await threadUsage(id) : null;
+  const baseline = command === 'build' ? null : await threadUsage(id);
   if (!publishClaim(dir, id, { command, slug, baseline, startedAt })) {
     return existingClaim(readClaim(root, id), command, slug);
   }

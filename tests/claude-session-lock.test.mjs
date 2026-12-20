@@ -95,3 +95,14 @@ test('Claude does not write session metadata through project symlinks', async ()
   assert.throws(() => handlePrompt(input('Z','/feature x'), now), /real directories/);
   assert.equal(existsSync(join(home,'blueprint/current-session.json')), false);
 });
+
+test('discover is a Blueprint command that shares the one-command-per-chat rule', () => {
+  assert.deepEqual(parseCommand('/blueprint:discover ödeme'), { command: 'discover', args: 'ödeme' });
+  assert.deepEqual(parseCommand('/discover'), { command: 'discover', args: '' });
+  assert.equal(handlePrompt(input('D', '/blueprint:discover'), now).block, false);
+  const cur = JSON.parse(readFileSync(join(cwd, '.claude/blueprint/current-session.json'), 'utf8'));
+  assert.equal(cur.command, 'discover');
+  assert.equal(cur.title, 'discover');
+  handlePrompt(input('F', '/feature a'), now);
+  assert.equal(handlePrompt(input('F', '/blueprint:discover'), now).block, true);
+});

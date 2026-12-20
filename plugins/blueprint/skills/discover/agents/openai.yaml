@@ -1,0 +1,6 @@
+interface:
+  display_name: "Blueprint Discover"
+  short_description: "Ürünü öne çıkaracak yeni özellik fikirleri bul"
+  default_prompt: "Bu projeyi $blueprint:discover ile incele ve bir üst segmente çıkaracak özellikleri öner."
+policy:
+  allow_implicit_invocation: false

@@ -77,3 +77,12 @@ test('runs the installed CLI when invoked through a symbolic link', (t) => {
   assert.equal(JSON.parse(result.stdout).status, 'claimed');
   assert.ok(existsSync(join(state, 'sessions', 'thread-one.json')));
 });
+
+test('discover claims its own run and blocks other work in the thread', (t) => {
+  const { cli } = runtime(t);
+  assert.deepEqual(cli(script, 'thread-one', 'claim', 'discover', '2026-12-20-a1b2').body,
+    { status: 'claimed', command: 'discover', slug: '2026-12-20-a1b2' });
+  assert.equal(cli(script, 'thread-one', 'claim', 'discover', '2026-12-20-a1b2').body.status, 'resumed');
+  assert.equal(cli(script, 'thread-one', 'claim', 'feature', 'x').body.status, 'blocked');
+  assert.equal(cli(script, 'thread-two', 'claim', 'discover').status, 1);
+});
