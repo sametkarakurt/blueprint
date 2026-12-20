@@ -3,7 +3,7 @@ description: Blueprint feature discovery. Reads the project profile, scans the m
 argument-hint: "[odak — ör. ödeme, mobil, ekip kullanımı | yenile]"
 model: haiku
 effort: low
-allowed-tools: Agent, AskUserQuestion, Read, Write, Glob, Grep, Bash
+allowed-tools: Agent, AskUserQuestion, Read, Write, Glob, Grep, Bash, ToolSearch, mcp__ccd_session__start_session
 ---
 
 Read and apply `${CLAUDE_PLUGIN_ROOT}/plugins/blueprint/workflow.md` once. If the placeholder is literal, resolve the installed plugin root first (`ls -dt ~/.claude/plugins/cache/blueprint/blueprint/*/ | head -1`) and use it as `<PLUGIN_ROOT>`.
@@ -46,4 +46,4 @@ For each picked idea: what changes for the user and which segment it opens; evid
 - Write `ideas/<run>.md` (summary, short list, details) and `ideas/<run>.json` from `${CLAUDE_PLUGIN_ROOT}/plugins/blueprint/templates/ideas-run.example.json`. Status: `picked` for chosen ideas, `rejected` for ones the user turned down, `listed` otherwise.
 - Run `node "<PLUGIN_ROOT>/scripts/measure.mjs" record-ideas --root "<PROJECT_ROOT>" --session "${CLAUDE_SESSION_ID}" --run "ideas/<run>.json"`. If the session placeholder is literal, replace the session option and its value with `--unmeasured`. Report `tokenBreakdown.total` and `agentUsage` in one line; null means unmeasured.
 - If the user asks for more detail on another idea in this chat, update the same run files and record again; readers use the last row per run.
-- Close in 3 lines: the picked ideas, where the report is, and "seçtiğin isteği yeni bir sohbette `/blueprint:feature` ile başlat".
+- Close in 3 lines: the picked ideas, where the report is, and the ready request (one per pick). If more than one idea was picked, ask first which one to start. Then ask one question with AskUserQuestion: "Yeni bir sohbet açıp `/blueprint:feature` ile uygulayayım mı?" with the options `Evet, yeni sohbette başlat` and `Hayır, şimdilik değil`. On yes, start a new session with the host's session tool (`mcp__ccd_session__start_session`; load it with ToolSearch if it is deferred): `initiation: "user_asked"`, `context: "fresh"`, a short title, the ready request exactly as `prompt` (starting with `/blueprint:feature`), and a `background` naming the ideas report file; then give its link in one line. Never run the feature in this chat. On no, stop. If the tool is missing or refuses, say so in one line and tell the user to paste the request into a new chat.

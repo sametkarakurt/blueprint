@@ -1,6 +1,6 @@
 {
   "name": "blueprint",
-  "version": "0.4.5",
+  "version": "0.4.6",
   "description": "Profile a project, discover differentiating features, review user flows, plan and implement changes in Codex, and review Blueprint's results.",
   "author": {
     "name": "Samet Karakurt"
