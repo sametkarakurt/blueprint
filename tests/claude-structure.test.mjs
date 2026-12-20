@@ -93,7 +93,7 @@ test('codex prompt template has all placeholders', () => {
   }
 });
 
-test('both hosts share one policy and Claude commands keep the main model', () => {
+test('both hosts share one policy and Claude commands leave model choice to the shared workflow', () => {
   const read = file => readFileSync(join(root, file), 'utf8');
   for (const name of ['build', 'discover', 'feature', 'feature-review', 'flow-review']) {
     const command = read('commands/' + name + '.md');
@@ -103,6 +103,8 @@ test('both hosts share one policy and Claude commands keep the main model', () =
   }
   const policy = read('plugins/blueprint/workflow.md');
   for (const family of ['Haiku','Sonnet','Opus','Astra']) assert.ok(policy.includes(family));
+  assert.match(policy, /Make the choice visible/);
+  assert.match(policy, /Model recommendation:/);
   assert.match(read('commands/feature-review.md'), /--since/);
   assert.match(read('commands/discover.md'), /record-ideas/);
   assert.match(read('commands/discover.md'), /blueprint:market-scout/);
