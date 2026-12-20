@@ -17,18 +17,27 @@ These are ceilings. Use one agent when unsure. Only the main agent may delegate 
 
 ## Model selection
 
-Keep the main model unchanged. Before the first authorized delegation, check the host's available models, role defaults and enforced overrides once. Use `list_agent_models` on Codex when available. In Claude Code use the current account's available aliases and tool options. Never assume an account supports a particular model. If availability or the effective choice is unclear, stay solo.
+At the start of each task, classify its scope and choose the least costly main model and reasoning effort that can handle it reliably. Prefer a fast model for small, reversible work; use a stronger model for cross-stack changes, difficult debugging, security or data-integrity work, and unresolved architecture. Reassess only when new evidence materially increases the task's difficulty or risk.
 
-| Delegated task | Codex | Claude Code | Effort if supported |
+Check the host's available models and supported effort controls before choosing. Use `list_agent_models` on Codex when available. In Claude Code, use only model aliases and options exposed by the current account and host. Never assume an account supports a particular model or effort. Apply the choice to the main session only through a documented host control that is available to the plugin. If the host does not let the plugin change the active session, keep the current model, adapt the work to its capabilities, and briefly state the recommended model/effort only when the mismatch materially affects the task. Do not claim that a model or effort changed when it did not.
+
+Before the first authorized delegation, check role defaults and enforced overrides once. A main-session model choice does not grant delegation permission or change the agent ceiling. If model availability or the effective choice is unclear, stay solo.
+
+| Task | Codex | Claude Code | Effort if supported |
 | --- | --- | --- | --- |
-| File lookup, log or web search summary, predefined checks | Luna | Haiku | low |
-| Simple edits, unit tests, documentation | Luna | Haiku | medium |
-| Visual checks, simulator and browser | Terra | Sonnet | low |
-| Implementation, design, integration tests, routine review | Sol | Sonnet | medium |
-| Difficult debugging, security and data integrity | Sol | Sonnet | high |
-| Exceptional architecture or unresolved high-risk reasoning | Astra | Opus | high |
+| Main model for file lookup, log or web search summary, predefined checks, simple edits, unit tests or documentation | Luna | Haiku or Sonnet | low for lookup/checks; medium for edits |
+| Main model for visual checks, simulator and browser | Terra | Sonnet | low |
+| Main model for implementation, design, integration tests or routine review | Sol | Sonnet | medium |
+| Main model for difficult debugging, security, data integrity or cross-stack work | Sol | Sonnet or Opus | high |
+| Main model for exceptional architecture or unresolved high-risk reasoning | Astra | Opus | high |
+| Delegated file lookup, log or web search summary, predefined checks | Luna | Haiku | low |
+| Delegated simple edits, unit tests or documentation | Luna | Haiku | medium |
+| Delegated visual checks, simulator and browser | Terra | Sonnet | low |
+| Delegated implementation, design, integration tests or routine review | Sol | Sonnet | medium |
+| Delegated difficult debugging, security or data integrity | Sol | Sonnet | high |
+| Delegated exceptional architecture or unresolved high-risk reasoning | Astra | Opus | high |
 
-Choose an available equivalent for the task. Never automatically escalate to Astra or Opus. When authorized, explicitly select the model and supported effort. In Codex use `fork_turns="none"`. In Claude use the Agent tool's model option when available or a role with the matching default. Use a different role only if all restrictions, permissions and review independence are preserved. If no match exists, stay solo. Give agents only the goal, relevant paths, constraints, ownership and acceptance checks. Omit unrelated history and secrets.
+Choose an available equivalent for the task. Never automatically escalate to Astra or Opus; use the exceptional tier only when the task's unresolved risk justifies it. For delegation, explicitly select the model and supported effort when authorized. In Codex use `fork_turns="none"`. In Claude use the Agent tool's model option when available or a role with the matching default. Use a different role only if all restrictions, permissions and review independence are preserved. If no match exists, stay solo. Give agents only the goal, relevant paths, constraints, ownership and acceptance checks. Omit unrelated history and secrets.
 
 ## Discovery, design and verification
 
