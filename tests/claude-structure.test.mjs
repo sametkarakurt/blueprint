@@ -95,7 +95,7 @@ test('codex prompt template has all placeholders', () => {
 
 test('both hosts share one policy and Claude commands keep the main model', () => {
   const read = file => readFileSync(join(root, file), 'utf8');
-  for (const name of ['build', 'discover', 'feature', 'feature-review']) {
+  for (const name of ['build', 'discover', 'feature', 'feature-review', 'flow-review']) {
     const command = read('commands/' + name + '.md');
     assert.match(command, /plugins\/blueprint\/workflow\.md/);
     assert.equal(field(frontmatter(command), 'model'), null);
@@ -108,5 +108,12 @@ test('both hosts share one policy and Claude commands keep the main model', () =
   assert.match(read('commands/discover.md'), /blueprint:market-scout/);
   assert.match(read('agents/market-scout.md'), /^tools: WebSearch$/m);
   assert.match(read('commands/feature.md'), /agent_attempts/);
+  const flow = read('commands/flow-review.md');
+  for (const term of [/record-flow/, /flow-scan\.mjs/, /blueprint:flow-walker/, /gez/]) assert.match(flow, term);
+  const walker = frontmatter(read('agents/flow-walker.md'));
+  assert.equal(field(walker, 'model'), 'sonnet');
+  assert.equal(field(walker, 'tools'), null);
+  const denied = field(walker, 'disallowedTools') ?? '';
+  for (const tool of ['Bash', 'Edit', 'Write', 'NotebookEdit']) assert.ok(denied.split(/,\s*/).includes(tool), tool);
   for (const agent of mdIn('agents')) assert.doesNotMatch(read(agent), /run-codex|Codex first/);
 });
