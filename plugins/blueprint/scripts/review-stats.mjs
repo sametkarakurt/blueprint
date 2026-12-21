@@ -130,6 +130,12 @@ function bySize(lines) {
   return Object.fromEntries(Object.entries(groups).map(([size, rows]) => [size, sizeSummary(rows)]));
 }
 
+const modeOf = row => row.mode === 'otomatik' ? 'otomatik' : 'etkileşimli';
+const byMode = (lines, split = rows => bySize(rows)) => {
+  const groups = Object.groupBy(lines, modeOf);
+  return Object.fromEntries(['etkileşimli', 'otomatik'].map(mode => [mode, split(groups[mode] ?? [])]));
+};
+
 function timestamp(value) {
   const iso = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/;
   return typeof value === 'string' && iso.test(value) ? Date.parse(value) : NaN;
@@ -140,13 +146,17 @@ export function reviewStats(lines, since) {
   const boundary = timestamp(since);
   if (since !== undefined && !Number.isFinite(boundary)) throw new Error('Invalid --since timestamp.');
   if (!lines.length) return stats;
-  const report = { ...stats, bySize: bySize(lines) };
+  const report = { ...stats, bySize: bySize(lines), byMode: byMode(lines) };
   if (since === undefined) return report;
   const dated = lines.filter(row => Number.isFinite(timestamp(row.recorded_at)));
   return { ...report, comparison: {
     since,
     before: bySize(dated.filter(row => Date.parse(row.recorded_at) < boundary)),
     after: bySize(dated.filter(row => Date.parse(row.recorded_at) >= boundary)),
+    byMode: byMode(dated, rows => ({
+      before: bySize(rows.filter(row => Date.parse(row.recorded_at) < boundary)),
+      after: bySize(rows.filter(row => Date.parse(row.recorded_at) >= boundary)),
+    })),
     undated: lines.length - dated.length,
   } };
 }
