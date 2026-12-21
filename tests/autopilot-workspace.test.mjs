@@ -120,6 +120,17 @@ test('leftover changes are saved as a wip commit on the job branch', () => {
   assert.equal(isDirty(worktree), false);
 });
 
+test('saveWip works when copied blueprint state is gitignored', () => {
+  const root = repo();
+  const { worktree, night } = ensureWorktree(root, 'main', DATE);
+  const branch = startJob(worktree, night, 'job-i');
+  write(join(worktree, '.claude/blueprint/profile.md'), 'p\n');
+  write(join(worktree, 'half.txt'), 'x\n');
+  assert.equal(saveWip(worktree, 'job-i'), true);
+  assert.deepEqual(git(worktree, 'show', '--name-only', '--format=', branch).split('\n'), ['half.txt']);
+  assert.equal(isDirty(worktree), false);
+});
+
 test('changedPaths lists only the job branch changes', () => {
   const root = repo();
   const { worktree, night } = ensureWorktree(root, 'main', DATE);

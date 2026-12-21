@@ -71,7 +71,9 @@ export function isDirty(worktree) {
 
 export function saveWip(worktree, slug) {
   if (!isDirty(worktree)) return false;
-  run(worktree, ['add', '-A', ...NOT_STATE]);
+  // An exclude pathspec naming an ignored path makes `git add` exit 1; ignored state is never added anyway.
+  const ignored = run(worktree, ['check-ignore', '-q', '.claude/blueprint'], { allowFail: true }).status === 0;
+  run(worktree, ['add', '-A', ...(ignored ? ['--', '.'] : NOT_STATE)]);
   // --no-verify: a salvage commit on a job branch that never reaches the night branch; an unattended hook failure must not crash the runner.
   run(worktree, ['commit', '-q', '--no-verify', '-m', `wip: autopilot ${slug}`]);
   return true;
