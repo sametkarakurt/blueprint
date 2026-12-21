@@ -13,7 +13,7 @@ import { isMain, readState } from '../plugins/blueprint/scripts/lib/state.mjs';
 import { riskyPaths } from '../plugins/blueprint/scripts/lib/autopilot.mjs';
 import { backoffMinutes, detectClaudeLimit, parseEvents } from './lib/claude-limit.mjs';
 import {
-  changedPaths, ensureWorktree, isDirty, mergeJob, saveWip, startJob, syncIn, syncOut, uncommitted,
+  changedPaths, ensureWorktree, isDirty, jobTaken, mergeJob, saveWip, startJob, syncIn, syncOut, uncommitted,
 } from './lib/autopilot-workspace.mjs';
 import {
   CONTINUE_PROMPT, Exit, FEATURE, GOALS_PROMPT, GOALS_RUN, LIMIT_PROMPT, claudeArgs, lastLine, freshQueue, git, iso,
@@ -142,11 +142,20 @@ function finish(ctx, job, result, why) {
   say(`${job.title}: ${LABELS[status]}${reason ? ` — ${reason}` : ''}`);
 }
 
+function hold(ctx, job, reason) {
+  Object.assign(job, { status: 'held', reason });
+  ctx.save();
+  ctx.store.log(job.id, `held ${reason}`);
+  say(`${job.title}: tutuldu — ${reason}`);
+}
+
 // Returns { limit } when the job must wait for the usage limit; otherwise the job is finished.
 async function runJob(ctx, job) {
   const { root, worktree, night, store } = ctx;
+  // Only a branch this run recorded may be reused; anything else of the same name is the user's.
+  if (!job.branch && jobTaken(root, job.id)) return hold(ctx, job, `dal/kayıt zaten var: blueprint/${job.id}`);
   syncIn(root, worktree);
-  job.branch = startJob(worktree, night, job.id);
+  job.branch = startJob(worktree, night, job.id, { reuse: Boolean(job.branch) });
   Object.assign(job, { model: FEATURE.model, effort: FEATURE.effort });
   job.started_at ??= iso();
   let how = job.session_id ? (job.status === 'waiting_limit' ? 'limit' : 'continue') : 'fresh';

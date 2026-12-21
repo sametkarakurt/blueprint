@@ -87,7 +87,9 @@ test('a job branch starts at the night tip and is merged with --no-ff', () => {
   const parents = git(worktree, 'log', '-1', '--format=%P', night).split(' ');
   assert.equal(parents.length, 2);
   assert.ok(existsSync(join(worktree, 'one.txt')));
-  assert.equal(startJob(worktree, night, 'job-one'), branch);
+  assert.throws(() => startJob(worktree, night, 'job-one'), /not created by this run/);
+  assert.equal(git(worktree, 'branch', '--show-current'), night);
+  assert.equal(startJob(worktree, night, 'job-one', { reuse: true }), branch);
   assert.equal(git(worktree, 'branch', '--show-current'), branch);
 });
 

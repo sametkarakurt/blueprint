@@ -320,3 +320,43 @@ test('--dry-run prints the queue and writes nothing', () => {
   assert.match(r.stdout, /sifre-sifirlama/);
   assert.match(r.stdout, /favoriler/);
 });
+
+test('an existing user branch for a new job is held and left untouched', () => {
+  git(root, 'switch', '-q', '-c', 'blueprint/sifre-sifirlama');
+  write(join(root, 'src', 'kendi.txt'), 'benim\n');
+  git(root, 'add', '.');
+  git(root, 'commit', '-q', '-m', 'kendi işim');
+  git(root, 'switch', '-q', 'main');
+  const tip = git(root, 'rev-parse', 'blueprint/sifre-sifirlama');
+  const r = run('ok,goals');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(jobs().map(j => [j.status, j.reason ?? null]),
+    [['held', 'dal/kayıt zaten var: blueprint/sifre-sifirlama'], ['done', null]]);
+  assert.equal(jobs()[0].branch, undefined);
+  assert.equal(git(root, 'rev-parse', 'blueprint/sifre-sifirlama'), tip);
+  const night = state().night_branch;
+  assert.ok(!git(root, 'ls-tree', '-r', '--name-only', night).split('\n').includes('src/kendi.txt'));
+  assert.equal(state().consecutive_failures, 0);
+  assert.match(report(), /## Sana kaldı\n- Şifre sıfırlama — dal\/kayıt zaten var: blueprint\/sifre-sifirlama/);
+});
+
+test('a job branch checked out in the user checkout is held and the run goes on', () => {
+  git(root, 'switch', '-q', '-c', 'blueprint/sifre-sifirlama');
+  const r = run('ok,goals', ['--base', 'main']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(jobs().map(j => j.status), ['held', 'done']);
+  assert.equal(git(root, 'branch', '--show-current'), 'blueprint/sifre-sifirlama');
+  assert.equal(calls().length, 2);
+});
+
+test("an existing user feature record is held and its result.json stays byte-identical", () => {
+  const path = join(userState, 'features', 'sifre-sifirlama', 'result.json');
+  write(path, '{"slug":"sifre-sifirlama","outcome":"done","mode":"etkileşimli"}');
+  const before = readFileSync(path);
+  const r = run('ok,goals');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(jobs()[0].status, 'held');
+  assert.equal(jobs()[0].reason, 'dal/kayıt zaten var: blueprint/sifre-sifirlama');
+  assert.ok(readFileSync(path).equals(before));
+  assert.equal(calls().length, 2);
+});

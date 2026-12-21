@@ -54,11 +54,20 @@ export function ensureWorktree(root, base, date) {
   return { worktree, night };
 }
 
-export function startJob(worktree, night, slug) {
+// True when blueprint/<slug> or the user's features/<slug>/ already exists: a new job must not reuse either.
+export function jobTaken(root, slug) {
+  if (!SLUG.test(slug)) throw new Error(`Invalid job slug: ${slug}`);
+  return branchExists(root, `blueprint/${slug}`) || existsSync(join(root, '.claude', 'blueprint', 'features', slug));
+}
+
+// reuse: the branch was created by this run (resume or retry). Any other existing branch is never switched to.
+export function startJob(worktree, night, slug, { reuse = false } = {}) {
   if (!SLUG.test(slug)) throw new Error(`Invalid job slug: ${slug}`);
   const branch = `blueprint/${slug}`;
-  if (branchExists(worktree, branch)) run(worktree, ['switch', branch]);
-  else run(worktree, ['switch', '-c', branch, night]);
+  if (branchExists(worktree, branch)) {
+    if (!reuse) throw new Error(`${branch} already exists and was not created by this run.`);
+    run(worktree, ['switch', branch]);
+  } else run(worktree, ['switch', '-c', branch, night]);
   return branch;
 }
 
