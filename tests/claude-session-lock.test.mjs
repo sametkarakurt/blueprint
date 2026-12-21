@@ -127,3 +127,7 @@ test('goals is a Blueprint command that shares the one-command-per-chat rule', (
   assert.equal(cur.command, 'goals');
   assert.equal(handlePrompt(input('G', '/blueprint:flow-review x'), now).block, true);
 });
+
+test('parseCommand recognises autopilot', () => {
+  assert.deepEqual(parseCommand('/blueprint:autopilot kuru'), { command: 'autopilot', args: 'kuru' });
+});

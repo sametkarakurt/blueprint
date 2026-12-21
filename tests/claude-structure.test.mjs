@@ -79,7 +79,7 @@ test('card template ends with the open-question gate', () => {
 
 test('result example has exactly the metrics schema keys', () => {
   const r = json('templates/result.example.json');
-  assert.deepEqual(Object.keys(r).sort(), ['agent_attempts', 'expected_red', 'card_rejected', 'date', 'design_rounds', 'models', 'outcome', 'questions',
+  assert.deepEqual(Object.keys(r).sort(), ['agent_attempts', 'expected_red', 'card_rejected', 'date', 'design_rounds', 'mode', 'models', 'outcome', 'questions',
     'retries', 'size', 'slug', 'test_failures', 'title', 'writers'].sort());
   assert.deepEqual(Object.keys(r.writers).sort(), ['backend', 'frontend']);
   assert.deepEqual(Object.keys(r.retries).sort(), ['backend', 'frontend']);
@@ -96,7 +96,7 @@ test('codex prompt template has all placeholders', () => {
 test('both hosts share one policy and Claude commands set native per-turn defaults', () => {
   const read = file => readFileSync(join(root, file), 'utf8');
   const defaults = { build: ['sonnet', 'medium'], discover: ['haiku', 'low'], feature: ['sonnet', 'medium'],
-    'feature-review': ['sonnet', 'medium'], 'flow-review': ['haiku', 'low'], goals: ['sonnet', 'low'] };
+    'feature-review': ['sonnet', 'medium'], 'flow-review': ['haiku', 'low'], goals: ['sonnet', 'low'], autopilot: ['haiku', 'low'] };
   for (const [name, [model, effort]] of Object.entries(defaults)) {
     const command = read('commands/' + name + '.md');
     assert.match(command, /plugins\/blueprint\/workflow\.md/);
@@ -159,4 +159,22 @@ test('the goals command lists, hands off in new chats and records its run', () =
   assert.doesNotMatch(goals, /metrics\.jsonl|ideas\.jsonl|flows\.jsonl/);
   assert.match(read('plugins/blueprint/workflow.md'), /Goals/);
   assert.match(read('README.md'), /\/blueprint:goals/);
+});
+
+test('autopilot command runs the dry run and never starts the runner itself', () => {
+  const c = readFileSync(join(root, 'commands/autopilot.md'), 'utf8');
+  assert.equal(field(frontmatter(c), 'model'), 'haiku');
+  assert.equal(field(frontmatter(c), 'effort'), 'low');
+  assert.match(c, /autopilot\.mjs.*--dry-run/);
+  assert.match(c, /never start the runner/i);
+});
+
+test('feature and goals define an automatic mode without questions or pushes', () => {
+  const read = file => readFileSync(join(root, file), 'utf8');
+  const f = read('commands/feature.md');
+  assert.match(f, /## Automatic mode \(mod=otomatik\)/);
+  for (const term of ['Varsayımlar', 'stop_reason', 'assumptions', 'unverified', 'slug=<slug>', 'except in automatic mode']) assert.ok(f.includes(term), term);
+  assert.match(f, /never push|no push/i);
+  assert.match(read('commands/goals.md'), /## Automatic mode/);
+  assert.match(read('templates/card.md'), /## Varsayımlar/);
 });

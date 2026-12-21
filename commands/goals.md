@@ -51,3 +51,10 @@ Run `node "<PLUGIN_ROOT>/scripts/goal-scan.mjs" --root "<PROJECT_ROOT>" [--serve
 - Write `goals/<run>.md` (list, picks, requests) and `goals/<run>.json` from `${CLAUDE_PLUGIN_ROOT}/plugins/blueprint/templates/goals-run.example.json`: `mode` (`ilk`, `güncelleme` or `yenile`), `source`, `goals_total`, `counts` for every status, `picked` with each request, `agent_attempts: 0`.
 - Run `node "<PLUGIN_ROOT>/scripts/measure.mjs" record-goals --root "<PROJECT_ROOT>" --session "${CLAUDE_SESSION_ID}" --run "goals/<run>.json"`. If the session placeholder is literal, replace the session option and its value with `--unmeasured`. Report `tokenBreakdown.total` in one line; null means unmeasured. The journal is `goals.jsonl`.
 - Close in 3 lines: the completion line, where the list is, and the ready requests. Then ask one AskUserQuestion: "Seçilenleri yeni sohbetlerde başlatayım mı?" with the options `Evet, yeni sohbetlerde başlat` and `Hayır, şimdilik değil`. On yes, start one new session per request with the host's session tool (`mcp__ccd_session__start_session`; load it with ToolSearch if it is deferred): `initiation: "user_asked"`, `context: "fresh"`, a short title, the request exactly as `prompt`, and a `background` naming `goals/list.json`; then give their links. Never run them in this chat. On no, stop. If the tool is missing or refuses, say so in one line and give the requests to paste into new chats.
+
+## Automatic mode
+Applies only when `$ARGUMENTS` contains `mod=otomatik`; the Autopilot runner sends `mod=otomatik` alone in a headless session.
+- Update mode only, which needs an existing `goals/list.json`. If it is missing, stop and say so.
+- Ask no questions (no AskUserQuestion). Skip the approval and the hand-off question in section 6; start no sessions and never call `start_session`.
+- Do sections 5 and 6 except the hand-off: write `list.json` and the run record (`mode: "güncelleme"`), then run `record-goals`.
+- Never commit, stage or push anything. Close with the completion line only.
