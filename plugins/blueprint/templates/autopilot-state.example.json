@@ -1,0 +1,19 @@
+{
+  "run": "autopilot-2026-12-22",
+  "root": "/Users/ornek/proje",
+  "base": "main",
+  "night_branch": "blueprint/autopilot-2026-12-22",
+  "worktree": "/Users/ornek/proje/.claude/blueprint/autopilot/worktree",
+  "started_at": "2026-12-22T22:00:00Z",
+  "consecutive_failures": 0,
+  "limit_waits": [
+    { "at": "2026-12-23T01:10:00Z", "until": "2026-12-23T03:02:00Z", "minutes": 112 }
+  ],
+  "jobs": [
+    { "id": "sifre-sifirlama", "title": "Şifre sıfırlama", "request": "/blueprint:feature Şifre sıfırlama — kanıt: kırık-link · src/Login.tsx:31 · /reset-password slug=sifre-sifirlama mod=otomatik", "status": "done", "attempts": 1, "model": "sonnet", "effort": "medium", "branch": "blueprint/sifre-sifirlama", "started_at": "2026-12-22T22:01:00Z", "finished_at": "2026-12-22T22:40:00Z", "assumptions": 2, "unverified": [] },
+    { "id": "ogun-duzenleme", "title": "Öğün düzenleme ve silme", "request": "/blueprint:feature Öğün düzenleme ve silme — kanıt: kullanıcı ekledi — açık bulgular: flows/ogun-duzenleme/2026-12-22-0a1b2c3d.json slug=ogun-duzenleme mod=otomatik", "status": "needs_review", "attempts": 1, "model": "sonnet", "effort": "medium", "branch": "blueprint/ogun-duzenleme", "started_at": "2026-12-22T22:41:00Z", "finished_at": "2026-12-23T00:20:00Z", "assumptions": 3, "unverified": ["silme onayı ekranı"] },
+    { "id": "arama", "title": "Arama", "request": "/blueprint:feature Arama — kanıt: src/routes.tsx:48 slug=arama mod=otomatik", "status": "waiting_limit", "attempts": 1, "session_id": "6f1d2c9e-3b7a-4d58-9e41-0a5c8b7d2f13", "model": "sonnet", "effort": "medium", "branch": "blueprint/arama", "started_at": "2026-12-23T01:00:00Z", "assumptions": 1 },
+    { "id": "favoriler", "title": "Favori tarifler", "request": "/blueprint:feature Favori tarifler — kanıt: src/Recipes.tsx:12 slug=favoriler mod=otomatik", "status": "queued", "attempts": 0 },
+    { "id": "odeme-iadesi", "title": "Ödeme iadesi", "request": "/blueprint:feature Ödeme iadesi — kanıt: kullanıcı ekledi slug=odeme-iadesi mod=otomatik", "status": "held", "reason": "ödeme", "attempts": 0 }
+  ]
+}
