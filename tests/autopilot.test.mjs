@@ -65,6 +65,8 @@ test('keywords match at word starts only', () => {
   const held = (title, evidence = 'src/a.ts:1', f = {}) => buildQueue(list([g('x', 'yok', 1, title, evidence)]), f);
   assert.equal(held('Öğün listesi', 'src/controllers/meal.ts:3').queue.length, 1);
   assert.equal(held('Yazar (author) sayfası').queue.length, 1);
+  assert.equal(held('Authorization header').held[0].reason, 'yetki');
+  assert.equal(held('API authorize adımı').held[0].reason, 'yetki');
   assert.equal(held('Kullanıcı rolleri').held[0].reason, 'yetki');
   assert.equal(held('Kimlik doğrulama (authentication)').held[0].reason, 'yetki');
   assert.equal(buildQueue(list([g('x', 'yarım', 1, 'Öğün adımı')]), { x: ['flows/odeme-adimi/2026-12-22-0a1b2c3d.json'] }).held[0].reason, 'ödeme');

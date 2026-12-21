@@ -13,7 +13,7 @@ const wordStart = alts => new RegExp(`(?<![\\p{L}\\p{N}])(?:${alts})`, 'iu');
 const riskCategories = [
   ['ödeme', wordStart('[öo]deme|payment|checkout|stripe|iyzico|billing|fatura|abonelik|subscription')],
   ['migration', wordStart('migration|migrat|drop table|veri sil|delete data')],
-  ['yetki', wordStart('yetki|izin|permission|rol(?:e|ler|ü|\\s|$)|admin|auth(?!or)')],
+  ['yetki', wordStart('yetki|izin|permission|rol(?:e|ler|ü|\\s|$)|admin|auth(?!ors?(?![\\p{L}\\p{N}]))')],
   ['kişisel veri', wordStart('kişisel veri|kvkk|gdpr|pii|tc kimlik')],
   ['kırıcı değişiklik', wordStart('breaking|kırıcı')],
   ['dış servis', wordStart('sms|e-posta gönder|send email|webhook')],
