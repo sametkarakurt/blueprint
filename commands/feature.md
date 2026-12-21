@@ -43,7 +43,7 @@ Applies only when `$ARGUMENTS` contains `mod=otomatik`; the Autopilot runner sen
 - For screen changes, still write `mock.html` and pick the recommended option, but open no preview.
 - Approve the card yourself and set `AÇIK SORU: 0`. A decision that cannot be settled this way stops the job.
 - Stop without implementing when the work needs a risk approval (destructive migration, access change, personal data, payment, breaking change) or is cross-stack or large. Write `result.json` with `outcome: "stopped"` and a one-line Turkish `stop_reason` that starts with `onay gerekiyor: ` followed by the reason.
-- Commit only this feature's files, on the current branch. Never push, merge or open a PR (no push, no `gh`). Start no external Codex job.
+- Commit only this feature's files, on the current branch. Never push, merge or open a PR (no push, no `gh`). Start no external Codex job. Run plain `git` in the current directory; do not use `git -C`.
 - Write `features/<slug>/result.json` during the run, even when stopped: `outcome` (`done` or `stopped`), `stop_reason` (when stopped), `mode: "otomatik"`, `assumptions` (the number of `Varsayımlar` lines), `unverified` (array of the done criteria that could not be verified, each as its criterion text) and `failed` (array of the done criteria whose check ran and did not pass). Then run `measure.mjs record` as usual.
 - If any done criterion failed, write `outcome: "stopped"` with a `stop_reason` that starts with `testler geçmedi: ` followed by those criteria, and list them in `failed`. The runner merges only a `done` result whose `failed` and `unverified` are both empty; anything else waits for review.
 - Finish with a 3-line report: outcome, assumptions, unverified criteria.

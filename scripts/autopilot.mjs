@@ -27,6 +27,8 @@ const LIMIT_MARGIN_MS = 2 * 60000;
 const ACTIVE = ['running', 'waiting_limit'];
 const OPEN = ['queued', ...ACTIVE];
 const LABELS = { done: 'bitti', needs_review: 'inceleme gerekiyor', stopped: 'durdu', failed: 'hata' };
+// A claude call that prints nothing for this long is waiting on something nobody will answer.
+const IDLE_MS = Number(process.env.BLUEPRINT_AUTOPILOT_IDLE_MS) > 0 ? Number(process.env.BLUEPRINT_AUTOPILOT_IDLE_MS) : 90 * 60000;
 
 // ---- claude ----
 
@@ -43,6 +45,18 @@ function runClaude(cwd, args, onSession) {
     let stderr = '';
     let session = null;
     let failure = null;
+    let idle = false;
+    let settled = false;
+    let watchdog = null;
+    const quiet = () => {
+      clearTimeout(watchdog);
+      watchdog = setTimeout(() => {
+        idle = true;
+        child.kill('SIGTERM');
+        setTimeout(() => { if (!settled) child.kill('SIGKILL'); }, 5000).unref();
+      }, IDLE_MS);
+    };
+    quiet();
     const take = line => {
       const [event] = parseEvents(line);
       if (!event) return;
@@ -54,6 +68,7 @@ function runClaude(cwd, args, onSession) {
     };
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', chunk => {
+      quiet();
       buffer += chunk;
       for (let i = buffer.indexOf('\n'); i >= 0; i = buffer.indexOf('\n')) {
         take(buffer.slice(0, i));
@@ -62,13 +77,13 @@ function runClaude(cwd, args, onSession) {
     });
     child.stderr.setEncoding('utf8');
     child.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(-4000); });
-    let settled = false;
     const done = code => {
       if (settled) return;
       settled = true;
+      clearTimeout(watchdog);
       current = null;
       if (buffer) take(buffer);
-      resolve({ code, events, stderr, failure, session });
+      resolve({ code, events, stderr, failure, session, idle });
     };
     child.on('error', error => { failure = error; done(null); });
     child.on('close', code => done(code));
@@ -182,7 +197,7 @@ async function runJob(ctx, job) {
     }
     const result = readResult(worktree, job);
     if (result) return finish(ctx, job, result);
-    const why = res.code === 0 ? 'sonuç yok' : `çöktü (çıkış ${res.code})${lastLine(res.stderr) ? `: ${lastLine(res.stderr).slice(0, 160)}` : ''}`;
+    const why = res.idle ? `${Math.round(IDLE_MS / 60000)} dk sessiz kaldı, durduruldu` : res.code === 0 ? 'sonuç yok' : `çöktü (çıkış ${res.code})${lastLine(res.stderr) ? `: ${lastLine(res.stderr).slice(0, 160)}` : ''}`;
     if (job.attempts >= 1) return finish(ctx, job, null, why);
     job.attempts += 1;
     // A failed --resume (e.g. session not found) is retried once in a fresh session with the same request.

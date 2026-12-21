@@ -284,6 +284,12 @@ test('every claude call is in auto mode and cannot ask or push', () => {
     assert.match(c, /--output-format stream-json --verbose/);
     assert.match(c, /--allowedTools Read Edit Write Glob Grep Agent .*Bash\(make test:\*\)/);
     assert.match(c, /--disallowedTools.*AskUserQuestion.*Bash\(git push:\*\)/);
+    assert.match(c, /--permission-prompts none/);
+    const denied = c.slice(c.indexOf('--disallowedTools'));
+    for (const tool of ['npm publish', 'pnpm publish', 'yarn publish', 'npm login', 'curl', 'wget', 'ssh', 'scp', 'rsync',
+      'git -C * push', 'git -C * merge', 'git -C * rebase', 'git -C * checkout', 'git -C * switch']) {
+      assert.ok(denied.includes(`Bash(${tool}:*)`), tool);
+    }
     assert.doesNotMatch(c, /dangerously/);
   }
   assert.match(calls()[0], /--model sonnet --effort medium/);
@@ -371,4 +377,15 @@ test('a done job with unverified or failed criteria needs review and is not merg
   assert.deepEqual(jobs()[1].failed, ['boş liste mesajı']);
   assert.equal(mergesOnNight(), 0);
   assert.equal(state().consecutive_failures, 0);
+});
+
+test('a silent claude call is killed by the watchdog and counts as a crash', () => {
+  const r = run('hang,hang,ok,goals', [], { BLUEPRINT_AUTOPILOT_IDLE_MS: '300', FAKE_HANG_MS: '20000' });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(calls().length, 4);
+  assert.match(calls()[1], /--resume sess-/);
+  assert.equal(jobs()[0].status, 'failed');
+  assert.equal(jobs()[0].attempts, 1);
+  assert.match(jobs()[0].reason, /sessiz kaldı/);
+  assert.equal(jobs()[1].status, 'done');
 });

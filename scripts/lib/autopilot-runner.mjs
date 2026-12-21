@@ -20,7 +20,9 @@ export const GOALS_RUN = { model: 'haiku', effort: 'low', deny: ['Bash(git add:*
 export const ALLOWED = ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'Agent', 'Bash(git status:*)', 'Bash(git diff:*)', 'Bash(git add:*)',
   'Bash(git commit:*)', 'Bash(git log:*)', 'Bash(node:*)', 'Bash(npm:*)', 'Bash(npx:*)', 'Bash(pnpm:*)', 'Bash(yarn:*)'];
 export const DISALLOWED = ['AskUserQuestion', 'Bash(git push:*)', 'Bash(git merge:*)', 'Bash(git rebase:*)', 'Bash(git checkout:*)',
-  'Bash(git switch:*)', 'Bash(gh:*)'];
+  'Bash(git switch:*)', 'Bash(git -C * push:*)', 'Bash(git -C * merge:*)', 'Bash(git -C * rebase:*)', 'Bash(git -C * checkout:*)',
+  'Bash(git -C * switch:*)', 'Bash(gh:*)', 'Bash(npm publish:*)', 'Bash(pnpm publish:*)', 'Bash(yarn publish:*)', 'Bash(npm login:*)',
+  'Bash(curl:*)', 'Bash(wget:*)', 'Bash(ssh:*)', 'Bash(scp:*)', 'Bash(rsync:*)'];
 export const LIMIT_PROMPT = 'Limit yenilendi. Aynı Blueprint işine kaldığın yerden, otomatik modda devam et.';
 export const CONTINUE_PROMPT = 'Önceki deneme yarıda kaldı. Aynı Blueprint işine kaldığın yerden, otomatik modda devam et.';
 export const GOALS_PROMPT = '/blueprint:goals mod=otomatik';
@@ -183,7 +185,7 @@ export function takeLock(store) {
 
 export function claudeArgs(prompt, { model, effort, deny = [] }, resume, extraAllowed) {
   return ['-p', prompt, ...(resume ? ['--resume', resume] : []), '--output-format', 'stream-json', '--verbose',
-    '--model', model, '--effort', effort, '--permission-mode', 'auto',
+    '--model', model, '--effort', effort, '--permission-mode', 'auto', '--permission-prompts', 'none',
     '--allowedTools', ...ALLOWED, ...extraAllowed, '--disallowedTools', ...DISALLOWED, ...deny];
 }
 
