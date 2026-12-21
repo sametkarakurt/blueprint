@@ -11,7 +11,7 @@ const g = (id, status, priority, title = 'Şifre sıfırlama', evidence = 'src/L
 const list = goals => ({ source: 'kod', doc: null, updated: '2026-12-22T10:00:00Z', file_hashes: { 'src/a.ts': H }, goals });
 const job = (id, status, extra = {}) => ({ id, title: id, request: `/blueprint:feature ${id} slug=${id} mod=otomatik`, status, attempts: 0, ...extra });
 const state = jobs => ({ run: 'autopilot-2026-12-22', root: '/p', base: 'main', night_branch: 'blueprint/autopilot-2026-12-22',
-  worktree: '/p/.claude/blueprint/autopilot/worktree', started_at: '2026-12-22T22:00:00Z', consecutive_failures: 0, limit_waits: [], jobs });
+  worktree: '/p-autopilot', started_at: '2026-12-22T22:00:00Z', consecutive_failures: 0, limit_waits: [], jobs });
 const readExample = () => JSON.parse(readFileSync(
   fileURLToPath(new URL('../plugins/blueprint/templates/autopilot-state.example.json', import.meta.url)), 'utf8'));
 
@@ -100,4 +100,24 @@ test('report counts follow the state', () => {
     job('d', 'held', { reason: 'ödeme' }), job('e', 'failed'), job('f', 'needs_review')]));
   assert.match(md, /^Biten 1 · İnceleme 1 · Duran 1 · Bekleyen 2 · Sana kaldı 3 · Limit beklemesi 0 kez/m);
   assert.match(md, /ödeme/);
+});
+
+test('report shows no branch for unstarted jobs, the total limit wait and the model reason', () => {
+  const st = state([job('a', 'done', { branch: 'blueprint/a', model: 'sonnet', effort: 'medium',
+    model_reason: 'Feature işi: tek uygulama, orta kapsam' }), job('b', 'queued')]);
+  st.limit_waits = [{ at: 'x', until: 'y', minutes: 300 }, { at: 'x', until: 'y', minutes: 10 }];
+  const md = renderReport(st);
+  assert.match(md, /· Limit beklemesi 2 kez \(toplam 5 sa 10 dk\)$/m);
+  assert.match(md, /^- \[bitti\] a — blueprint\/a · sonnet\/medium \(Feature işi: tek uygulama, orta kapsam\)$/m);
+  assert.match(md, /^- \[sırada\] b — —$/m);
+  assert.doesNotMatch(md, /blueprint\/b/);
+  st.limit_waits = [{ at: 'x', until: 'y', minutes: 30 }];
+  assert.match(renderReport(st), /Limit beklemesi 1 kez \(toplam 30 dk\)$/m);
+  assert.throws(() => validateAutopilotState(state([job('a', 'done', { model_reason: 5 })])));
+});
+
+test('the example state uses the sibling worktree path', () => {
+  const ex = readExample();
+  assert.equal(ex.worktree, `${ex.root}-autopilot`);
+  assert.ok(ex.jobs.some(j => j.model_reason));
 });

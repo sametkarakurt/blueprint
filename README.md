@@ -74,6 +74,7 @@ node "<plugin-root>/scripts/autopilot.mjs" --root "<proje>"
 - Rapor `.claude/blueprint/autopilot/report.md` dosyasına yazılır.
 - Ctrl-C ile durdurabilirsin. Aynı komutu yeniden çalıştırınca kaldığı yerden sürer.
 - Kullanım limiti dolunca çalıştırıcı kendisi bekler ve limit yenilenince devam eder.
+- Model seçimi sorulmaz: Feature işleri Sonnet/medium, Goals güncellemesi Sonnet/low ile çalışır. Seçim ve gerekçesi raporda yazar.
 - Windows desteklenmez.
 - Otomatik modda Feature soru sormaz. Belirsiz yerlerde en dar ve geri alınabilir seçeneği seçer ve bunu karta "varsayım" olarak yazar. Feature Review bu işleri etkileşimli işlerden ayrı (`byMode`) gösterir.
 

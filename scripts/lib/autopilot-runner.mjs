@@ -14,9 +14,11 @@ import { stateTracked } from './autopilot-workspace.mjs';
 
 const GOAL_STATUS = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'plugins', 'blueprint', 'scripts', 'goal-status.mjs');
 
-export const FEATURE = { model: 'sonnet', effort: 'medium' };
-// Goals only updates Blueprint state; it must not commit onto the night branch.
-export const GOALS_RUN = { model: 'haiku', effort: 'low', deny: ['Bash(git add:*)', 'Bash(git commit:*)'] };
+// Risky, cross-stack and large work never reaches the queue, so one Feature job is a single focused build.
+export const FEATURE = { model: 'sonnet', effort: 'medium', reason: 'Feature işi: tek uygulama, orta kapsam' };
+// Goals only updates Blueprint state; it must not commit onto the night branch. Sonnet matches the
+// `model: sonnet` frontmatter of commands/goals.md, which would override a cheaper --model anyway.
+export const GOALS_RUN = { model: 'sonnet', effort: 'low', deny: ['Bash(git add:*)', 'Bash(git commit:*)'] };
 export const ALLOWED = ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'Agent', 'Bash(git status:*)', 'Bash(git diff:*)', 'Bash(git add:*)',
   'Bash(git commit:*)', 'Bash(git log:*)', 'Bash(node:*)', 'Bash(npm:*)', 'Bash(npx:*)', 'Bash(pnpm:*)', 'Bash(yarn:*)'];
 export const DISALLOWED = ['AskUserQuestion', 'Bash(git push:*)', 'Bash(git merge:*)', 'Bash(git rebase:*)', 'Bash(git checkout:*)',

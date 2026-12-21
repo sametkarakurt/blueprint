@@ -234,3 +234,17 @@ test('saveWip commits job files but not copied blueprint state', () => {
   assert.equal(saveWip(worktree, 'job-s'), true);
   assert.deepEqual(git(worktree, 'show', '--name-only', '--format=', branch).split('\n'), ['work.txt']);
 });
+
+test('a missing worktree of our own is re-registered without pruning unrelated ones', () => {
+  const root = repo();
+  const other = join(dirname(root), 'baska');
+  git(root, 'worktree', 'add', '-q', '-b', 'baska', other);
+  rmSync(other, { recursive: true, force: true });
+  const first = ensureWorktree(root, 'main', DATE);
+  rmSync(first.worktree, { recursive: true, force: true });
+  const again = ensureWorktree(root, 'main', DATE);
+  assert.deepEqual(again, first);
+  assert.equal(git(again.worktree, 'branch', '--show-current'), first.night);
+  const listed = git(root, 'worktree', 'list', '--porcelain');
+  assert.ok(listed.includes(`worktree ${other}`), listed);
+});

@@ -181,6 +181,9 @@ test('feature and goals define an automatic mode without questions or pushes', (
   assert.ok(f.includes('onay gerekiyor: '));
   assert.ok(f.includes('`testler geçmedi: `'));
   assert.ok(f.includes('Run plain `git` in the current directory; do not use `git -C`.'));
+  assert.match(f, /Do not edit `design-notes\.md`/);
+  assert.match(read('plugins/blueprint/workflow.md'), /Goals refresh on Sonnet \/ low/);
+  assert.match(read('README.md'), /Goals güncellemesi Sonnet\/low/);
   assert.match(f, /`failed` \(array of the done criteria whose check ran and did not pass\)/);
   assert.match(f, /merges only a `done` result whose `failed` and `unverified` are both empty/);
   const g = read('commands/goals.md');

@@ -13,7 +13,7 @@ import { isMain, readState } from '../plugins/blueprint/scripts/lib/state.mjs';
 import { riskyPaths } from '../plugins/blueprint/scripts/lib/autopilot.mjs';
 import { backoffMinutes, detectClaudeLimit, parseEvents } from './lib/claude-limit.mjs';
 import {
-  changedPaths, ensureWorktree, isDirty, jobTaken, mergeJob, saveWip, startJob, syncIn, syncOut, uncommitted,
+  changedPaths, dirtyPaths, ensureWorktree, isDirty, jobTaken, mergeJob, saveWip, startJob, syncIn, syncOut, uncommitted,
 } from './lib/autopilot-workspace.mjs';
 import {
   CONTINUE_PROMPT, Exit, FEATURE, GOALS_PROMPT, GOALS_RUN, LIMIT_PROMPT, claudeArgs, lastLine, freshQueue, git, iso,
@@ -35,6 +35,9 @@ const IDLE_MS = Number(process.env.BLUEPRINT_AUTOPILOT_IDLE_MS) > 0 ? Number(pro
 // ---- claude ----
 
 let current = null;
+// Set by the Ctrl-C handler. A claude child that dies with the same signal is not a crash.
+let stopping = false;
+const STOP_GRACE_MS = 2000;
 
 // Streams stdout line by line so the session id is saved as soon as it appears.
 // Only result and assistant-error events are kept: tool output never decides a limit.
@@ -88,7 +91,12 @@ function runClaude(cwd, args, onSession) {
       resolve({ code, events, stderr, failure, session, idle });
     };
     child.on('error', error => { failure = error; done(null); });
-    child.on('close', code => done(code));
+    child.on('close', (code, signal) => {
+      if (stopping) return;
+      // Ctrl-C reaches the whole process group; give the runner's own handler time to arrive first.
+      if (!idle && (signal || code > 128)) setTimeout(() => { if (!stopping) done(code); }, STOP_GRACE_MS);
+      else done(code);
+    });
   });
 }
 
@@ -175,11 +183,21 @@ function hold(ctx, job, reason) {
 // Returns { limit } when the job must wait for the usage limit; otherwise the job is finished.
 async function runJob(ctx, job) {
   const { root, worktree, night, store } = ctx;
+  if (!job.branch) {
+    // A new job starts from a clean night branch; it must not carry anything left in the worktree.
+    if (ctx.afterGoals && isDirty(worktree)) keepGoalsLeftovers(ctx);
+    const dirty = dirtyPaths(worktree);
+    if (dirty.length) {
+      throw new Exit(4, `Çalışma kopyası temiz değil (${worktree}): ${dirty.slice(0, 5).join('; ')}. ` +
+        'Bu değişiklikleri commit\'le ya da sil, sonra aynı komutu yeniden çalıştır.');
+    }
+  }
+  ctx.afterGoals = false;
   // Only a branch this run recorded may be reused; anything else of the same name is the user's.
   if (!job.branch && jobTaken(root, job.id)) return hold(ctx, job, `dal/kayıt zaten var: blueprint/${job.id}`);
   syncIn(root, worktree);
   job.branch = startJob(worktree, night, job.id, { reuse: Boolean(job.branch) });
-  Object.assign(job, { model: FEATURE.model, effort: FEATURE.effort });
+  Object.assign(job, { model: FEATURE.model, effort: FEATURE.effort, model_reason: FEATURE.reason });
   job.started_at ??= iso();
   let how = job.session_id ? (job.status === 'waiting_limit' ? 'limit' : 'continue') : 'fresh';
   let fast = true;
@@ -230,6 +248,7 @@ async function refreshGoals(ctx) {
     break;
   }
   keepGoalsLeftovers(ctx);
+  ctx.afterGoals = true;
   syncOut(root, worktree, { goals: true });
   let built;
   try { built = freshQueue(worktree, store.log); }
@@ -308,6 +327,12 @@ function salvage(state, root, store) {
   }
 }
 
+function measure(root, store) {
+  const r = spawnSync(process.execPath,
+    [MEASURE, 'record-autopilot', '--root', root, '--run', 'autopilot/state.json', '--unmeasured'], { encoding: 'utf8' });
+  store.log('-', r.status === 0 ? 'ölçüm kaydedildi' : 'ölçüm kaydedilemedi');
+}
+
 function caffeinated(argv) {
   return new Promise(resolve => {
     const child = spawn('caffeinate', ['-i', process.execPath, SCRIPT, ...argv], {
@@ -348,15 +373,17 @@ export async function main(argv) {
   }
   const store = openStore(root);
   const release = takeLock(store);
-  const ctx = { root, store, state: null, unreadWaits: 0, fastFails: [], extraAllowed: store.allowedTools() };
+  const ctx = { root, store, state: null, unreadWaits: 0, fastFails: [], afterGoals: false, extraAllowed: store.allowedTools() };
   ctx.save = () => store.write(ctx.state);
-  let stopping = false;
   const stop = (signal, code) => () => {
     if (stopping) return;
     stopping = true;
     if (current) current.kill('SIGTERM');
     try {
-      if (ctx.state) ctx.save();
+      if (ctx.state) {
+        ctx.save();
+        measure(root, store);
+      }
       store.log('-', `durduruldu (${signal})`);
     } catch { /* exit anyway */ }
     release();
@@ -396,10 +423,12 @@ export async function main(argv) {
     ctx.state = state;
     ctx.save();
     say(`Autopilot: gece dalı ${night}, çalışma kopyası ${worktree}. Rapor: ${join(store.dir, 'report.md')}`);
-    await loop(ctx);
-    const measured = spawnSync(process.execPath,
-      [MEASURE, 'record-autopilot', '--root', root, '--run', 'autopilot/state.json', '--unmeasured'], { encoding: 'utf8' });
-    store.log('-', measured.status === 0 ? 'ölçüm kaydedildi' : 'ölçüm kaydedilemedi');
+    try { await loop(ctx); }
+    catch (error) {
+      if (error instanceof Exit && error.code === 3) measure(root, store);
+      throw error;
+    }
+    measure(root, store);
     store.log('-', 'bitti');
     say(`Kuyruk bitti. Rapor: ${join(store.dir, 'report.md')}`);
     return 0;

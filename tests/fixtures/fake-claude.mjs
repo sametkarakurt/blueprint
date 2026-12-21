@@ -97,6 +97,7 @@ switch (mode) {
   }
   case 'hang':
     init();
+    if (marker) writeFileSync(`${marker}.pid`, String(process.pid));
     await new Promise(r => setTimeout(r, Number(process.env.FAKE_HANG_MS ?? 30000)));
     process.exit(0);
   case 'crash':

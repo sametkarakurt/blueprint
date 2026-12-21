@@ -72,7 +72,7 @@ export function validateAutopilotState(state) {
       throw new Error(`Job ${j.id} is ${j.status} and needs a session_id.`);
     }
     if (j.status === 'held' && !text(j.reason)) throw new Error(`Held job ${j.id} needs a reason.`);
-    const strings = ['model', 'effort', 'branch', 'reason', 'started_at', 'finished_at'];
+    const strings = ['model', 'effort', 'model_reason', 'branch', 'reason', 'started_at', 'finished_at'];
     if (strings.some(k => j[k] !== undefined && typeof j[k] !== 'string') ||
       (j.assumptions !== undefined && !(Number.isSafeInteger(j.assumptions) && j.assumptions >= 0)) ||
       (j.limit_requeued !== undefined && typeof j.limit_requeued !== 'boolean') ||
@@ -88,20 +88,29 @@ const labels = {
   needs_review: 'inceleme', stopped: 'durdu', failed: 'hata', held: 'tutuldu',
 };
 
+// 310 minutes -> "5 sa 10 dk"; under an hour -> "30 dk".
+const duration = minutes => {
+  const m = Math.round(minutes);
+  return m >= 60 ? `${Math.floor(m / 60)} sa ${m % 60} dk` : `${m} dk`;
+};
+
 export function renderReport(state) {
   const by = (...s) => state.jobs.filter(j => s.includes(j.status));
+  const waited = state.limit_waits.reduce((sum, w) => sum + w.minutes, 0);
   const left = by('held', 'stopped', 'failed', 'needs_review');
   const lines = [
     `# Autopilot raporu — ${state.run}`,
     '',
     `Biten ${by('done').length} · İnceleme ${by('needs_review').length} · Duran ${by('stopped', 'failed').length} · ` +
-      `Bekleyen ${by('queued', 'running', 'waiting_limit').length} · Sana kaldı ${left.length} · Limit beklemesi ${state.limit_waits.length} kez`,
+      `Bekleyen ${by('queued', 'running', 'waiting_limit').length} · Sana kaldı ${left.length} · Limit beklemesi ${state.limit_waits.length} kez` +
+      (state.limit_waits.length ? ` (toplam ${duration(waited)})` : ''),
     '',
     `Gece dalı: \`${state.night_branch}\` (temel: ${state.base})`,
     '',
     '## İşler',
     ...state.jobs.map(j => {
-      const parts = [j.branch ?? `blueprint/${j.id}`, [j.model, j.effort].filter(Boolean).join('/')].filter(Boolean);
+      const model = [j.model, j.effort].filter(Boolean).join('/');
+      const parts = [j.branch ?? '—', model && j.model_reason ? `${model} (${j.model_reason})` : model].filter(Boolean);
       let line = `- [${labels[j.status]}] ${j.title} — ${parts.join(' · ')}`;
       if (j.assumptions) line += ` · varsayım ${j.assumptions}`;
       if (j.unverified?.length) line += ` · doğrulanmayan: ${j.unverified.join(', ')}`;

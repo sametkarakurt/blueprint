@@ -38,11 +38,12 @@ export function ensureWorktree(root, base, date) {
   const worktree = join(dirname(real), `${basename(real)}-autopilot`);
   const night = `blueprint/autopilot-${date}`;
   if (!branchExists(real, night)) run(real, ['branch', night, base]);
-  run(real, ['worktree', 'prune']);
+  const listed = run(real, ['worktree', 'list', '--porcelain']).stdout.split('\n')
+    .filter(l => l.startsWith('worktree ')).map(l => l.slice(9));
+  // Our own worktree was deleted by hand: drop just its registration, never prune the user's other worktrees.
+  if (!existsSync(worktree) && listed.includes(worktree)) run(real, ['worktree', 'remove', '--force', worktree]);
   if (existsSync(worktree)) {
     // Never run git in a directory that is not this repo's own worktree: git would walk up to a parent repo.
-    const listed = run(real, ['worktree', 'list', '--porcelain']).stdout.split('\n')
-      .filter(l => l.startsWith('worktree ')).map(l => l.slice(9));
     const wanted = realpathSync(worktree);
     const known = listed.some(p => { try { return realpathSync(p) === wanted; } catch { return false; } });
     const top = known ? run(worktree, ['rev-parse', '--show-toplevel'], { allowFail: true }).stdout.trim() : '';
@@ -74,8 +75,12 @@ export function startJob(worktree, night, slug, { reuse = false } = {}) {
 // Copied Blueprint state is never job work, so it does not count as dirty or get committed.
 const NOT_STATE = ['--', '.', ':(exclude).claude/blueprint'];
 
+export function dirtyPaths(worktree) {
+  return lineList(run(worktree, ['status', '--porcelain', ...NOT_STATE]).stdout);
+}
+
 export function isDirty(worktree) {
-  return run(worktree, ['status', '--porcelain', ...NOT_STATE]).stdout.trim().length > 0;
+  return dirtyPaths(worktree).length > 0;
 }
 
 export function saveWip(worktree, slug) {

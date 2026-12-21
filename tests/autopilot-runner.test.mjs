@@ -99,6 +99,7 @@ test('two finished jobs are merged into the night branch and reported', () => {
   assert.match(report(), /^Biten 2 /m);
   assert.ok(existsSync(join(userState, 'features', 'sifre-sifirlama', 'result.json')));
   assert.equal(jobs()[0].assumptions, 2);
+  assert.equal(jobs()[0].model_reason, 'Feature işi: tek uygulama, orta kapsam');
   // The user's checkout stays on main and untouched.
   assert.equal(git(root, 'branch', '--show-current'), 'main');
   assert.equal(git(root, 'status', '--porcelain'), '');
@@ -224,6 +225,9 @@ test('three failures in a row stop the runner', () => {
   assert.deepEqual(jobs().map(j => j.status), ['stopped', 'stopped', 'stopped']);
   assert.equal(state().consecutive_failures, 3);
   assert.equal(calls().length, 3);
+  const rows = readFileSync(join(userState, 'autopilot.jsonl'), 'utf8').trim().split('\n');
+  assert.equal(rows.length, 1);
+  assert.deepEqual(JSON.parse(rows[0]).counts, { stopped: 3 });
 });
 
 test('limit waits do not count as failures', () => {
@@ -294,7 +298,7 @@ test('every claude call is in auto mode and cannot ask or push', () => {
   }
   assert.match(calls()[0], /--model sonnet --effort medium/);
   assert.match(calls()[0], /^-p \/blueprint:feature Şifre sıfırlama — kanıt: src\/sifre-sifirlama\.tsx:1 slug=sifre-sifirlama mod=otomatik /);
-  assert.match(calls().at(-1), /^-p \/blueprint:goals mod=otomatik .*--model haiku --effort low/);
+  assert.match(calls().at(-1), /^-p \/blueprint:goals mod=otomatik .*--model sonnet --effort low/);
   assert.match(calls().at(-1), /--disallowedTools.*Bash\(git commit:\*\)/);
   assert.doesNotMatch(calls()[0], /--disallowedTools.*Bash\(git commit:\*\)/);
 });
@@ -410,4 +414,32 @@ test('a second round of fast failures stops the runner', () => {
   assert.equal(calls().length, 12);
   assert.equal(state().limit_waits.length, 1);
   assert.deepEqual(jobs().map(j => j.status), ['failed', 'failed', 'failed']);
+});
+
+test('leftovers in the worktree before a new job stop the runner', () => {
+  const night = `blueprint/autopilot-${today()}`;
+  git(root, 'worktree', 'add', '-q', '-b', night, worktreeOf(), 'main');
+  write(join(worktreeOf(), 'src', 'artik.txt'), 'artık\n');
+  const r = run('ok,ok,goals');
+  assert.equal(r.status, 4, r.stdout + r.stderr);
+  assert.match(r.stderr, /Çalışma kopyası temiz değil/);
+  assert.match(r.stderr, /src\//);
+  assert.equal(calls().length, 0);
+  assert.equal(git(root, 'rev-parse', night), git(root, 'rev-parse', 'main'));
+  assert.ok(existsSync(join(worktreeOf(), 'src', 'artik.txt')));
+  assert.ok(!jobs().some(j => j.branch));
+});
+
+test('Ctrl-C reaching the claude child first does not use up the retry', async () => {
+  const first = start('hang', { FAKE_HANG_MS: '20000' });
+  await until(() => jobs()[0].session_id && existsSync(`${marker}.pid`));
+  const id = jobs()[0].session_id;
+  process.kill(Number(readFileSync(`${marker}.pid`, 'utf8')), 'SIGINT');
+  await new Promise(r => setTimeout(r, 300));
+  first.child.kill('SIGINT');
+  const r = await first.done;
+  assert.equal(r.code, 130, r.out);
+  assert.equal(calls().length, 1);
+  assert.deepEqual([jobs()[0].status, jobs()[0].attempts, jobs()[0].session_id], ['running', 0, id]);
+  assert.ok(existsSync(join(userState, 'autopilot.jsonl')));
 });
