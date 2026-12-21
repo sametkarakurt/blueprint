@@ -8,6 +8,7 @@ import { readClaim } from './session-lock.mjs';
 import { readMetrics } from './review-stats.mjs';
 import { ideasRunFormat, validateRun } from './lib/ideas.mjs';
 import { flowRunFormat, validateFlowRun } from './lib/flows.mjs';
+import { goalsRunFormat, validateGoalsRun } from './lib/goals.mjs';
 
 const resultFormat = new RegExp(`^features/(${slugPattern})/result\\.json$`);
 
@@ -51,13 +52,33 @@ async function recordFlow(target, root) {
   return { body: { recorded: journal, usage, tokenBreakdown, agentUsage } };
 }
 
+// Goals runs go to goals.jsonl; goals/list.json is never a run.
+async function recordGoals(target, root) {
+  const slug = goalsRunFormat.exec(target)?.[1];
+  if (!slug) throw new Error('Usage: measure.mjs record-goals --run goals/<run>.json');
+  const run = JSON.parse(readState(join(stateDirectory(root, ['goals']), `${slug}.json`)));
+  validateGoalsRun(run, slug);
+  const sessionId = threadId();
+  const claim = sessionId ? readClaim(root, sessionId) : null;
+  const own = claim?.command === 'goals' && claim.slug === slug;
+  const usage = own && claim.baseline ? usageSince(await threadUsage(sessionId), claim.baseline) : null;
+  const tokenBreakdown = breakdown(usage);
+  const agentUsage = own ? await childUsage(sessionId, claim.startedAt, run.agent_attempts) : null;
+  const journal = join(stateDirectory(root), 'goals.jsonl');
+  appendMetric(journal, {
+    ...run, session_id: sessionId, runtime: 'codex', recorded_at: new Date().toISOString(), usage, tokenBreakdown, agentUsage,
+  });
+  return { body: { recorded: journal, usage, tokenBreakdown, agentUsage } };
+}
+
 async function main(args, root = process.cwd()) {
   const [command, option, target = '', ...extra] = args;
   if (command === 'record-ideas' && option === '--run' && !extra.length) return recordIdeas(target, root);
   if (command === 'record-flow' && option === '--run' && !extra.length) return recordFlow(target, root);
+  if (command === 'record-goals' && option === '--run' && !extra.length) return recordGoals(target, root);
   const slug = resultFormat.exec(target)?.[1];
   if (command !== 'record' || option !== '--result' || !slug || slug.length > 100 || extra.length) {
-    throw new Error('Usage: measure.mjs record --result features/<slug>/result.json | record-ideas --run ideas/<run>.json | record-flow --run flows/<flow>/<run>.json');
+    throw new Error('Usage: measure.mjs record --result features/<slug>/result.json | record-ideas --run ideas/<run>.json | record-flow --run flows/<flow>/<run>.json | record-goals --run goals/<run>.json');
   }
 
   const dir = stateDirectory(root, ['features', slug]);

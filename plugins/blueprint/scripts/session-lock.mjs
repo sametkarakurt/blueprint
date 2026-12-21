@@ -44,9 +44,9 @@ function existingClaim(marker, command, slug) {
 
 async function main(args, root = process.cwd()) {
   const [action, command, slug = null, ...extra] = args;
-  if (action !== 'claim' || extra.length || !['build', 'feature', 'discover', 'flow-review'].includes(command) ||
+  if (action !== 'claim' || extra.length || !['build', 'feature', 'discover', 'flow-review', 'goals'].includes(command) ||
     (command === 'build' ? slug !== null : !slug || slug.length > 100 || !slugFormat.test(slug))) {
-    throw new Error('Usage: session-lock.mjs claim build | claim feature <slug> | claim discover <run> | claim flow-review <run>');
+    throw new Error('Usage: session-lock.mjs claim build | claim feature <slug> | claim discover <run> | claim flow-review <run> | claim goals <run>');
   }
   const id = threadId();
   if (!id) return { body: { status: 'unavailable', reason: 'CODEX_THREAD_ID is unavailable.' } };

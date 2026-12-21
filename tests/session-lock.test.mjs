@@ -95,3 +95,11 @@ test('flow-review claims its own run and blocks other work in the thread', (t) =
   assert.equal(cli(script, 'thread-one', 'claim', 'feature', 'x').body.status, 'blocked');
   assert.equal(cli(script, 'thread-two', 'claim', 'flow-review').status, 1);
 });
+
+test('goals claims its own run and blocks other work in the thread', (t) => {
+  const { cli } = runtime(t);
+  assert.deepEqual(cli(script, 'thread-one', 'claim', 'goals', '2026-12-22-a1b2c3d4').body, { status: 'claimed', command: 'goals', slug: '2026-12-22-a1b2c3d4' });
+  assert.equal(cli(script, 'thread-one', 'claim', 'goals', '2026-12-22-a1b2c3d4').body.status, 'resumed');
+  assert.equal(cli(script, 'thread-one', 'claim', 'flow-review', 'x').body.status, 'blocked');
+  assert.equal(cli(script, 'thread-two', 'claim', 'goals').status, 1);
+});

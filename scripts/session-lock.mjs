@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// UserPromptSubmit hook: allows one /blueprint:feature, /blueprint:build, /blueprint:discover or /blueprint:flow-review per session.
+// UserPromptSubmit hook: allows one /blueprint:feature, /blueprint:build, /blueprint:discover, /blueprint:flow-review or /blueprint:goals per session.
 import { randomUUID } from 'node:crypto';
 import { stateDirectory } from '../plugins/blueprint/scripts/lib/state.mjs';
 import { readdirSync, statSync, unlinkSync, writeFileSync, renameSync } from 'node:fs';
@@ -9,7 +9,7 @@ import { blueprintHome, readJson, writeJson, readStdinJson, isMain } from './lib
 const MAX_AGE_MS = 30 * 86400000;
 
 export function parseCommand(prompt) {
-  const m = String(prompt ?? '').match(/^\s*\/(?:blueprint:)?(feature|build|discover|flow-review)(?:\s+([\s\S]*))?$/);
+  const m = String(prompt ?? '').match(/^\s*\/(?:blueprint:)?(feature|build|discover|flow-review|goals)(?:\s+([\s\S]*))?$/);
   if (!m) return null;
   return { command: m[1], args: (m[2] ?? '').trim() };
 }

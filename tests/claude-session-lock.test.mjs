@@ -117,3 +117,13 @@ test('flow-review is a Blueprint command that shares the one-command-per-chat ru
   assert.equal(cur.title, 'flow-review');
   assert.equal(handlePrompt(input('R', '/feature a'), now).block, true);
 });
+
+test('goals is a Blueprint command that shares the one-command-per-chat rule', () => {
+  assert.deepEqual(parseCommand('/blueprint:goals docs/prd.md'), { command: 'goals', args: 'docs/prd.md' });
+  assert.deepEqual(parseCommand('/goals'), { command: 'goals', args: '' });
+  assert.equal(parseCommand('/blueprint:goals-x'), null);
+  assert.equal(handlePrompt(input('G', '/blueprint:goals'), now).block, false);
+  const cur = JSON.parse(readFileSync(join(cwd, '.claude/blueprint/current-session.json'), 'utf8'));
+  assert.equal(cur.command, 'goals');
+  assert.equal(handlePrompt(input('G', '/blueprint:flow-review x'), now).block, true);
+});

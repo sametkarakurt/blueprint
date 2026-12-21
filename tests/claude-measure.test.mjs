@@ -218,3 +218,32 @@ test('record-flow never borrows another command session and rejects invalid runs
   assert.equal(cli('record-flow', '--run', 'features/x/result.json').status, 1);
   assert.equal(readFileSync(join(bp, 'flows.jsonl'), 'utf8').trim().split('\n').length, 2);
 });
+
+const goalsRun = (bp, extra = {}) => {
+  mkdirSync(join(bp, 'goals'), { recursive: true });
+  writeFileSync(join(bp, 'goals/2026-12-22-a1b2c3d4.json'), JSON.stringify({ run: '2026-12-22-a1b2c3d4', date: '2026-12-22T10:00:00Z', mode: 'ilk',
+    source: 'kod', goals_total: 1, counts: { 'hatalı': 0, 'yarım': 0, yok: 1, var: 0, 'geçti': 0 },
+    picked: [{ id: 'sifre-sifirlama', request: '/blueprint:feature Şifre sıfırlama' }], agent_attempts: 0, ...extra }));
+};
+
+test('record-goals journals a measured goals run apart from other journals', () => {
+  const bp = join(cwd, '.claude/blueprint');
+  goalsRun(bp);
+  discoverSession(bp, 'goals');
+  const r = cli('record-goals', '--run', 'goals/2026-12-22-a1b2c3d4.json');
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(JSON.parse(r.stdout).tokenBreakdown.total, 4233);
+  const [row] = readFileSync(join(bp, 'goals.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
+  assert.equal(row.run, '2026-12-22-a1b2c3d4');
+  assert.equal(row.runtime, 'claude');
+  for (const other of ['metrics.jsonl', 'ideas.jsonl', 'flows.jsonl']) assert.throws(() => readFileSync(join(bp, other)), /ENOENT/);
+});
+
+test('record-goals never borrows another command session and rejects list.json', () => {
+  const bp = join(cwd, '.claude/blueprint');
+  goalsRun(bp);
+  discoverSession(bp, 'flow-review');
+  assert.equal(JSON.parse(cli('record-goals', '--run', 'goals/2026-12-22-a1b2c3d4.json').stdout).tokenBreakdown, null);
+  writeFileSync(join(bp, 'goals/list.json'), '{}');
+  assert.equal(cli('record-goals', '--run', 'goals/list.json').status, 1);
+});

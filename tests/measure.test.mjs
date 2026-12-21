@@ -170,3 +170,36 @@ test('record-flow does not borrow another claim and rejects invalid runs', (t) =
   assert.equal(cli(script, 'thread-two', 'record-flow', '--run', 'flows/beslenme/map.json').status, 1);
   assert.equal(cli(script, 'thread-two', 'record-flow', '--run', '../x.json').status, 1);
 });
+
+const goalsRun = (state, slug, extra = {}) => {
+  mkdirSync(join(state, 'goals'), { recursive: true });
+  writeFileSync(join(state, 'goals', `${slug}.json`), JSON.stringify({ run: slug, date: '2026-12-22T10:00:00Z', mode: 'ilk',
+    source: 'kod', goals_total: 1, counts: { 'hatalı': 0, 'yarım': 0, yok: 1, var: 0, 'geçti': 0 },
+    picked: [{ id: 'sifre-sifirlama', request: '$blueprint:feature Şifre sıfırlama' }], agent_attempts: 0, ...extra }));
+  return `goals/${slug}.json`;
+};
+
+test('record-goals stores the goals thread delta in goals.jsonl only', (t) => {
+  const { cli, rollout, state } = runtime(t);
+  const track = rollout('thread-one');
+  track.tokens(100, 50, 20, 5);
+  cli('session-lock.mjs', 'thread-one', 'claim', 'goals', '2026-12-22-a1b2c3d4');
+  track.tokens(140, 80, 30, 6);
+  const response = cli(script, 'thread-one', 'record-goals', '--run', goalsRun(state, '2026-12-22-a1b2c3d4'));
+  assert.equal(response.status, 0);
+  assert.equal(response.body.usage.total, 50);
+  const [row] = readMetrics(join(state, 'goals.jsonl'));
+  assert.equal(row.run, '2026-12-22-a1b2c3d4');
+  assert.equal(row.runtime, 'codex');
+  for (const other of ['metrics.jsonl', 'ideas.jsonl', 'flows.jsonl']) assert.equal(readMetrics(join(state, other)).length, 0);
+});
+
+test('record-goals never borrows another claim and rejects list.json', (t) => {
+  const { cli, rollout, state } = runtime(t);
+  rollout('thread-one').tokens(100, 50, 20, 5);
+  cli('session-lock.mjs', 'thread-one', 'claim', 'flow-review', '2026-12-22-a1b2c3d4');
+  assert.equal(cli(script, 'thread-one', 'record-goals', '--run', goalsRun(state, '2026-12-22-a1b2c3d4')).body.usage, null);
+  writeFileSync(join(state, 'goals', 'list.json'), '{}');
+  assert.equal(cli(script, 'thread-one', 'record-goals', '--run', 'goals/list.json').status, 1);
+  assert.equal(cli(script, 'thread-one', 'record-goals', '--run', goalsRun(state, '2026-12-22-b1b2c3d4', { goals_total: 2 })).status, 1);
+});
