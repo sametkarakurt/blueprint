@@ -121,6 +121,7 @@ test('Codex flow review has the same scenario test mode', () => {
   const skill = read(`${pluginRoot}/skills/flow-review/SKILL.md`);
   for (const term of ['test', 'scenario.json', 'akış=', 'irreversible', 'never', 'file_hashes', 'scenario_results', 'parent_flow',
     'Terra', 'Yerel veritabanında test kaydı kalacak.', 'geçti | kaldı', '12 lines']) assert.ok(skill.includes(term), term);
+  assert.match(skill, /`ogun`\)\. Name the run `<YYYY-MM-DD>-<8 random hex>`/);
   assert.match(skill, /`never` steps are never pressed/i);
 });
 

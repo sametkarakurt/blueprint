@@ -144,6 +144,7 @@ test('flow review has a scenario test mode and the walker compares expected resu
   const flow = read('commands/flow-review.md');
   for (const term of ['test', 'scenario.json', 'akış=', 'irreversible', 'never', 'file_hashes', 'scenario_results', 'parent_flow',
     'Sonnet', 'Yerel veritabanında test kaydı kalacak.', '[akış=<slug>] [gez] [test] [tam]']) assert.ok(flow.includes(term), term);
+  assert.match(flow, /`ogun`\)\. Name this run `<YYYY-MM-DD>-<8 random hex>`/);
   const walker = read('agents/flow-walker.md');
   for (const term of ['geçti | kaldı', 'atlandı', '12 lines', 'uyumlu | farklı', '10 lines']) assert.ok(walker.includes(term), term);
   assert.match(walker, /`never` steps are never pressed/i);

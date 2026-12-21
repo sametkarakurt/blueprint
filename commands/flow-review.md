@@ -17,7 +17,7 @@ You are running `/blueprint:flow-review` for `$ARGUMENTS`. Speak the user's lang
 ## 1. Start
 - Keep the working directory as `PROJECT_ROOT`. Read `.claude/blueprint/profile.md` and `design-notes.md`. If either is missing, ask for `/blueprint:build` in a new chat and stop.
 - `$ARGUMENTS` names a flow in words, a start screen or route, a URL or a screenshot, optionally followed by `akış=<slug>` (Blueprint Goals passes the flow's slug), `gez` (walk the running app), `test` (walk an approved scenario, section 6b) and/or `tam` (full review instead of incremental).
-- With `akış=<slug>` use that slug and `flows/<slug>/` as given; otherwise pick an ASCII kebab-case flow slug (transliterate Turkish letters: `öğün` → `ogun`) and name this run `<YYYY-MM-DD>-<8 random hex>`. If `flows/<flow>/map.json` exists and there is no `tam`, use incremental mode (section 7).
+- With `akış=<slug>` use that slug and `flows/<slug>/` as given; otherwise pick an ASCII kebab-case flow slug (transliterate Turkish letters: `öğün` → `ogun`). Name this run `<YYYY-MM-DD>-<8 random hex>`. If `flows/<flow>/map.json` exists and there is no `tam`, use incremental mode (section 7).
 
 ## 2. Map the flow first (no file bodies)
 - Find the start screen: from free text, Grep screen/route file names and visible texts; from a URL, map it to its route; from a screenshot, match its title or texts to a screen and keep the image only as that screen's evidence.

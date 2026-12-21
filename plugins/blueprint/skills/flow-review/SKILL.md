@@ -16,7 +16,7 @@ Use the current workspace as the project root and speak the user's language. Res
 ## Start
 
 1. Read `.codex/blueprint/profile.md` and `.codex/blueprint/design-notes.md`. If the pair is incomplete, ask the user to run Blueprint Build in a new chat and stop.
-2. The request names a flow in words, a start screen or route, a URL or a screenshot, optionally followed by `akış=<slug>` (Blueprint Goals passes the flow's slug), `gez` (walk the running app), `test` (walk an approved scenario, see Test mode) and/or `tam` (full review instead of incremental). With `akış=<slug>` use that slug and `flows/<slug>/` as given; otherwise pick an ASCII kebab-case flow slug (transliterate Turkish letters: `öğün` → `ogun`) and name the run `<YYYY-MM-DD>-<8 random hex>`. Run `node "<plugin-root>/scripts/session-lock.mjs" claim flow-review "<run>"`. On `blocked`, direct the user to a new chat. On `unavailable`, keep one Blueprint task in this chat from context.
+2. The request names a flow in words, a start screen or route, a URL or a screenshot, optionally followed by `akış=<slug>` (Blueprint Goals passes the flow's slug), `gez` (walk the running app), `test` (walk an approved scenario, see Test mode) and/or `tam` (full review instead of incremental). With `akış=<slug>` use that slug and `flows/<slug>/` as given; otherwise pick an ASCII kebab-case flow slug (transliterate Turkish letters: `öğün` → `ogun`). Name the run `<YYYY-MM-DD>-<8 random hex>`. Run `node "<plugin-root>/scripts/session-lock.mjs" claim flow-review "<run>"`. On `blocked`, direct the user to a new chat. On `unavailable`, keep one Blueprint task in this chat from context.
 3. If `flows/<flow>/map.json` exists and the user did not say `tam`, use incremental mode (below).
 
 ## Map the flow first
