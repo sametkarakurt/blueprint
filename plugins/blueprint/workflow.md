@@ -1,6 +1,6 @@
 # Shared Blueprint workflow
 
-Apply these rules to Build, Discover, Flow Review, Feature and Feature Review in every project. Read this file once per task. Follow the host and project rules, including tighter limits, permissions and approvals. These defaults do not authorize delegation, external actions or changes to the user's configuration.
+Apply these rules to Build, Discover, Flow Review, Goals, Feature and Feature Review in every project. Read this file once per task. Follow the host and project rules, including tighter limits, permissions and approvals. These defaults do not authorize delegation, external actions or changes to the user's configuration.
 
 ## Scope and agents
 
@@ -19,7 +19,7 @@ These are ceilings. Use one agent when unsure. Only the main agent may delegate 
 
 At the start of each task, classify its scope and choose the least costly main model and reasoning effort that can handle it reliably. Prefer a fast model for small, reversible work; use a stronger model for cross-stack changes, difficult debugging, security or data-integrity work, and unresolved architecture. Reassess only when new evidence materially increases the task's difficulty or risk.
 
-For a focused, read-only Flow Review with no live walk or complex risk, recommend Luna / low in Codex or Haiku / low in Claude Code when available. Use the table below when the requested review needs greater capability.
+For a focused, read-only Flow Review with no live walk or complex risk, recommend Luna / low in Codex or Haiku / low in Claude Code when available. Use the table below when the requested review needs greater capability. A Flow Review with `test` walks the running app: use the visual checks, simulator and browser row (Terra / low in Codex, Sonnet / low in Claude Code). For Goals, recommend Terra / low in Codex or Sonnet / low in Claude Code for a first list or a document source, which needs judgement about which flows the product requires; when the list exists and only statuses are refreshed, recommend Luna / low or Haiku / low.
 
 Make the choice visible at startup, before project inspection, session claims initiated by the agent, or other task work. In the user's language, show the active model and effort, the recommended model and effort, and a task-specific reason explaining why this capability and effort are sufficient (or necessary) for the requested work. Mention the tradeoff with the active settings, such as expected lower reasoning cost for a focused read-only scan or stronger reasoning for risky implementation. Do not invent savings. For example: `Model recommendation: Luna · effort: low` followed by the reason that a short route map and targeted static scan need little reasoning and no implementation. Mark unknown settings explicitly. Compare both model and effort independently.
 
@@ -33,7 +33,7 @@ If both settings match, report that and continue. If either setting differs or i
 
 ### Automatic switching in Claude Code
 
-The explicit Blueprint slash commands declare native per-turn defaults in their frontmatter: Haiku/low for focused Discover and Flow Review, Sonnet/medium for Build, Feature and Feature Review. These defaults are applied by Claude Code for the invoked turn when supported; they are not a confirmed session-wide change. Report and verify the effective settings before project work. When a request requires a different model or effort, use an available documented host control with the user's approval if supported; otherwise explain the recommended choice and offer current settings or stop. Do not ask for a manual switch. Recheck on a later turn if the previous per-turn override has expired.
+The explicit Blueprint slash commands declare native per-turn defaults in their frontmatter: Haiku/low for focused Discover and Flow Review, Sonnet/low for Goals, Sonnet/medium for Build, Feature and Feature Review. These defaults are applied by Claude Code for the invoked turn when supported; they are not a confirmed session-wide change. Report and verify the effective settings before project work. When a request requires a different model or effort, use an available documented host control with the user's approval if supported; otherwise explain the recommended choice and offer current settings or stop. Do not ask for a manual switch. Recheck on a later turn if the previous per-turn override has expired.
 
 ### Codex model for a Claude Code handoff
 

@@ -9,7 +9,7 @@ import { validateGoalList, validateGoalsRun } from '../plugins/blueprint/scripts
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (path) => readFileSync(join(root, path), 'utf8');
 const json = (path) => JSON.parse(read(path));
-const skillNames = ['build', 'discover', 'feature', 'feature-review', 'flow-review'];
+const skillNames = ['build', 'discover', 'feature', 'feature-review', 'flow-review', 'goals'];
 const pluginRoot = 'plugins/blueprint';
 
 test('the Codex marketplace resolves the Blueprint manifest and all skills', () => {
@@ -112,7 +112,7 @@ test('literal Claude-style commands have a Codex routing fallback before project
     'before any project inspection', 'model and effort', 'explicitly chooses', 'stop']) {
     assert.ok(routing.includes(term), term);
   }
-  for (const name of ['discover', 'flow-review', 'build']) {
+  for (const name of ['discover', 'flow-review', 'build', 'goals']) {
     assert.match(read(`${pluginRoot}/skills/${name}/SKILL.md`).trim().split('\n').at(-1), /\$blueprint:feature/);
   }
 });
@@ -122,6 +122,14 @@ test('Codex flow review has the same scenario test mode', () => {
   for (const term of ['test', 'scenario.json', 'akış=', 'irreversible', 'never', 'file_hashes', 'scenario_results', 'parent_flow',
     'Terra', 'Yerel veritabanında test kaydı kalacak.', 'geçti | kaldı', '12 lines']) assert.ok(skill.includes(term), term);
   assert.match(skill, /`never` steps are never pressed/i);
+});
+
+test('goals stays read-only, lists before it hands off and is measured apart', () => {
+  const skill = read(`${pluginRoot}/skills/goals/SKILL.md`);
+  for (const term of ['claim goals', 'record-goals', 'goal-scan.mjs', 'goal-status.mjs', 'list.json', 'goals.jsonl', 'Koddan çıkar',
+    'Doküman var', '40', '3', 'akış=', '$blueprint:flow-review', '$blueprint:feature', 'yenile', 'test']) assert.ok(skill.includes(term), term);
+  assert.doesNotMatch(skill, /metrics\.jsonl|ideas\.jsonl|flows\.jsonl/);
+  assert.match(read(`${pluginRoot}/workflow.md`), /Goals/);
 });
 
 test('discover stays read-only, cached and measured apart from features', () => {

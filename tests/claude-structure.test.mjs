@@ -96,7 +96,7 @@ test('codex prompt template has all placeholders', () => {
 test('both hosts share one policy and Claude commands set native per-turn defaults', () => {
   const read = file => readFileSync(join(root, file), 'utf8');
   const defaults = { build: ['sonnet', 'medium'], discover: ['haiku', 'low'], feature: ['sonnet', 'medium'],
-    'feature-review': ['sonnet', 'medium'], 'flow-review': ['haiku', 'low'] };
+    'feature-review': ['sonnet', 'medium'], 'flow-review': ['haiku', 'low'], goals: ['sonnet', 'low'] };
   for (const [name, [model, effort]] of Object.entries(defaults)) {
     const command = read('commands/' + name + '.md');
     assert.match(command, /plugins\/blueprint\/workflow\.md/);
@@ -147,4 +147,16 @@ test('flow review has a scenario test mode and the walker compares expected resu
   const walker = read('agents/flow-walker.md');
   for (const term of ['geçti | kaldı', 'atlandı', '12 lines', 'uyumlu | farklı', '10 lines']) assert.ok(walker.includes(term), term);
   assert.match(walker, /`never` steps are never pressed/i);
+});
+
+test('the goals command lists, hands off in new chats and records its run', () => {
+  const read = file => readFileSync(join(root, file), 'utf8');
+  const goals = read('commands/goals.md');
+  for (const term of ['record-goals', 'goal-scan.mjs', 'goal-status.mjs', 'mcp__ccd_session__start_session', 'akış=', '/blueprint:flow-review',
+    'test', '/blueprint:feature', 'Evet, yeni sohbetlerde başlat', 'Koddan çıkar', 'Doküman var', 'list.json', 'goals.jsonl']) {
+    assert.ok(goals.includes(term), term);
+  }
+  assert.doesNotMatch(goals, /metrics\.jsonl|ideas\.jsonl|flows\.jsonl/);
+  assert.match(read('plugins/blueprint/workflow.md'), /Goals/);
+  assert.match(read('README.md'), /\/blueprint:goals/);
 });

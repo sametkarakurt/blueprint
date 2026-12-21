@@ -1,0 +1,6 @@
+interface:
+  display_name: "Blueprint Goals"
+  short_description: "Projenin tamamlanması için gereken akışları listele ve durumlarını izle"
+  default_prompt: "Bu projenin hedef listesini $blueprint:goals ile çıkar ve eksik akışları sırala."
+policy:
+  allow_implicit_invocation: false

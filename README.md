@@ -15,7 +15,7 @@ Bu depodaki `.claude-plugin/marketplace.json` kök dizini paketler. Yerel kurulu
 /plugin install blueprint@blueprint
 ```
 
-Claude Code komutları `/blueprint:build`, `/blueprint:discover`, `/blueprint:flow-review`, `/blueprint:feature` ve `/blueprint:feature-review` biçimindedir. Komutlar `.claude/blueprint/` altındaki proje kayıtlarını kullanır. Aynı isimli bir marketplace kuruluysa kaynağını doğrula.
+Claude Code komutları `/blueprint:build`, `/blueprint:discover`, `/blueprint:flow-review`, `/blueprint:goals`, `/blueprint:feature` ve `/blueprint:feature-review` biçimindedir. Komutlar `.claude/blueprint/` altındaki proje kayıtlarını kullanır. Aynı isimli bir marketplace kuruluysa kaynağını doğrula.
 
 ### Codex
 
@@ -36,7 +36,7 @@ Claude Code'dan kopyalanan `/blueprint:feature` gibi komutlar Codex'e düz metin
 <!-- BEGIN BLUEPRINT CODEX ROUTING -->
 ## Blueprint command routing
 
-When the user's current request explicitly starts with `/blueprint:<name>` or `$blueprint:<name>`, invoke the corresponding Blueprint skill. Supported names are `build`, `discover`, `feature`, `feature-review`, and `flow-review`. Quoted commands and examples are not invocations.
+When the user's current request explicitly starts with `/blueprint:<name>` or `$blueprint:<name>`, invoke the corresponding Blueprint skill. Supported names are `build`, `discover`, `feature`, `feature-review`, `flow-review`, and `goals`. Quoted commands and examples are not invocations.
 
 Load the selected skill before any project inspection, session claim, planning, editing, or implementation announcement. Use the installed skill path from the skill catalog when available. If the skill is not listed, read `<BLUEPRINT_PLUGIN_ROOT>/skills/<name>/SKILL.md` from the configured local Blueprint source. If neither path is available, report the missing skill and stop. Apply the skill and its shared workflow in full.
 
@@ -50,7 +50,8 @@ The first task-specific progress message must present the active and recommended
 | --- | --- |
 | `$blueprint:build` | Çalışma alanını tarar, açık kararları sorar ve proje profilini yazar. Aynı skill ile profili güncelleyebilirsin. |
 | `$blueprint:discover [odak]` | Profili ve önbelleğe alınmış kısa bir pazar taramasını kullanarak ürünü benzerlerinden ayıracak ya da bir üst segmente taşıyacak fikirleri sıralar. Seçtiğin fikir için hazır bir Feature isteği verir. Ürün koduna dokunmaz. |
-| `$blueprint:flow-review <akış> [gez] [tam]` | Birden fazla ekrana yayılan bir kullanıcı akışının haritasını çıkarır, onayına sunar ve hataları, eksikleri ve iyileştirmeleri kanıtıyla sıralar. Seçtiğin bulgular için hazır bir Feature isteği verir. Ürün koduna dokunmaz. |
+| `$blueprint:flow-review <akış> [gez] [test] [tam]` | Birden fazla ekrana yayılan bir kullanıcı akışının haritasını çıkarır, onayına sunar ve hataları, eksikleri ve iyileştirmeleri kanıtıyla sıralar. `test` ile onayladığın senaryoya göre akışı çalışan uygulamada uçtan uca yürütür ve beklenen sonuçla karşılaştırır. Seçtiğin bulgular için hazır bir Feature isteği verir. Ürün koduna dokunmaz. |
+| `$blueprint:goals [doküman yolu \| kod] [yenile]` | Projenin tamamlanması için gereken akışları koddan veya bir ürün dokümanından çıkarır, onayına sunar ve her birinin durumunu (yok, yarım, var, hatalı, geçti) Flow Review kayıtlarından izler. Sıradaki akışlar için hazır Flow Review ve Feature istekleri verir. Ürün koduna dokunmaz. |
 | `$blueprint:feature <istek>` | Kapsamı netleştirir, gerekiyorsa HTML taslağı gösterir ve iş kartını onaya sunar. Onaylanan işi uygular ve doğrular. |
 | `$blueprint:feature-review` | Önceki işlerin kayıtlarından iyileştirmeler önerir ve onayladığın değişiklikleri uygular. |
 
@@ -80,7 +81,9 @@ Claude Code, komutun başladığı andan itibaren aynı oturuma ait ölçülebil
 
 Discover az token harcayacak şekilde çalışır. Kod yerine proje profilini okur. Pazar taramasını en fazla 3 aramayla ucuz modele (Claude'da Haiku, Codex'te Luna) yaptırır ve sonucu `ideas/market.md` dosyasında 90 gün saklar. Önce tek satırlık kısa liste verir, yalnızca seçtiğin fikirleri detaylandırır. Çalışmaları ve token kullanımı `ideas.jsonl` dosyasına yazılır, Feature Review istatistiklerine karışmaz.
 
-Flow Review de az token harcar. Önce yalnızca yönlendirme kodundan akış haritasını çıkarır ve sen onaylamadan dosya içeriği okumaz. Renk, boşluk, boş `catch`, `console.log`, `TODO` ve etiketsiz ikon butonlarını model yerine `flow-scan.mjs` betiği bulur. Kontrol listesindeki her madde için yalnızca ilgili satırları okur, detayı sadece seçtiğin bulgular için yazar. Çalışan uygulamada gezinti varsayılan olarak kapalıdır; açıldığında ekran görüntüleri ana sohbete girmez. Aynı akışın tekrar incelenmesi yalnızca değişen dosyalara bakar ve kayıtlar `flows.jsonl` dosyasına ayrı yazılır.
+Flow Review de az token harcar. Önce yalnızca yönlendirme kodundan akış haritasını çıkarır ve sen onaylamadan dosya içeriği okumaz. Renk, boşluk, boş `catch`, `console.log`, `TODO` ve etiketsiz ikon butonlarını model yerine `flow-scan.mjs` betiği bulur. Kontrol listesindeki her madde için yalnızca ilgili satırları okur, detayı sadece seçtiğin bulgular için yazar. Çalışan uygulamada gezinti varsayılan olarak kapalıdır; açıldığında ekran görüntüleri ana sohbete girmez. Aynı akışın tekrar incelenmesi yalnızca değişen dosyalara bakar ve kayıtlar `flows.jsonl` dosyasına ayrı yazılır. `test` modunda senaryo bir kez yazılıp onaylanır; akışın dosyaları değişmediyse tekrar gezilmez. Ödeme ve gerçek kişiye mesaj gibi adımlara hiç basılmaz, kaydet/gönder adımlarına yalnızca izninle basılır.
+
+Goals da az token harcar. Sayfaları, kırık linkleri, boş işleyicileri, `TODO`'ları ve ön yüz ile arka yüz arasındaki eksik uçları model yerine `goal-scan.mjs` bulur. Durumları akışları yeniden incelemeden `goal-status.mjs` Flow Review kayıtlarından hesaplar. Derin kontrol her akış için ayrı bir Flow Review sohbetinde yapılır ve kayıtlar `goals.jsonl` dosyasına ayrı yazılır.
 
 Feature Review aynı ortamda ve aynı kapsamda yapılan işleri karşılaştırır. Beklenen TDD hatalarını, beklenmedik hataları ve eski sınıflandırılmamış hataları ayrı gösterir. Son uygulanan değişikliğin öncesini ve sonrasını elle incelemek için proje kökünde eklenti yolunu ve zaman damgasını uyarlayarak çalıştırabilirsin.
 
