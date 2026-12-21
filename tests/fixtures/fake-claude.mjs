@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Fake `claude -p` for Autopilot tests. Appends its arguments to FAKE_MARKER (one line per call).
 // FAKE_MODE is a comma list, one mode per call:
-//   ok | stopped | risky | limit | limit-past | crash | dirty | goals | goals-dirty | hang.
+//   ok | unverified | failing | stopped | risky | limit | limit-past | crash | dirty | goals | goals-dirty | hang.
+// unverified and failing finish done with an unverified or failed criterion.
 // limit-past reports a reset time an hour ago; goals-dirty also adds goal yeni-is and leaves an
 // uncommitted src/goals-artigi.txt behind.
 // The call counter lives in FAKE_MARKER.n; FAKE_MARKER.sessions maps session ids to slugs so a
@@ -27,7 +28,7 @@ const session = resume ?? `sess-${process.pid}-${n + 1}`;
 const slug = prompt.match(/slug=([a-z0-9-]+)/)?.[1] ?? sessions[session] ?? null;
 if (sessionsFile && slug) writeFileSync(sessionsFile, JSON.stringify({ ...sessions, [session]: slug }));
 
-if (['ok', 'risky', 'stopped', 'dirty'].includes(mode) && !slug) {
+if (['ok', 'unverified', 'failing', 'risky', 'stopped', 'dirty'].includes(mode) && !slug) {
   process.stderr.write(`fake claude: ${mode} needs a slug= in the prompt or a known --resume session\n`);
   process.exit(1);
 }
@@ -52,12 +53,14 @@ const commit = file => {
 
 switch (mode) {
   case 'ok':
+  case 'unverified':
+  case 'failing':
   case 'risky':
     init();
     // Tool output may mention a rate limit; it must not count as one.
     emit({ type: 'user', message: { content: [{ type: 'tool_result', content: 'FAIL rate limit middleware returns 429' }] } });
-    commit(mode === 'ok' ? `src/${slug}.txt` : `db/migrations/${slug}.sql`);
-    result();
+    commit(mode === 'risky' ? `db/migrations/${slug}.sql` : `src/${slug}.txt`);
+    result(mode === 'unverified' ? { unverified: ['silme onayı ekranı'] } : mode === 'failing' ? { failed: ['boş liste mesajı'] } : {});
     finish('tamam');
     process.exit(0);
   case 'stopped':

@@ -360,3 +360,15 @@ test("an existing user feature record is held and its result.json stays byte-ide
   assert.ok(readFileSync(path).equals(before));
   assert.equal(calls().length, 2);
 });
+
+test('a done job with unverified or failed criteria needs review and is not merged', () => {
+  const r = run('unverified,failing,goals');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(jobs().map(j => [j.status, j.reason]), [
+    ['needs_review', 'doğrulanmayan kriterler: silme onayı ekranı'],
+    ['needs_review', 'başarısız kriterler: boş liste mesajı'],
+  ]);
+  assert.deepEqual(jobs()[1].failed, ['boş liste mesajı']);
+  assert.equal(mergesOnNight(), 0);
+  assert.equal(state().consecutive_failures, 0);
+});

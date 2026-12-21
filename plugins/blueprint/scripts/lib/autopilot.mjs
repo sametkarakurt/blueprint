@@ -75,7 +75,7 @@ export function validateAutopilotState(state) {
     const strings = ['model', 'effort', 'branch', 'reason', 'started_at', 'finished_at'];
     if (strings.some(k => j[k] !== undefined && typeof j[k] !== 'string') ||
       (j.assumptions !== undefined && !(Number.isSafeInteger(j.assumptions) && j.assumptions >= 0)) ||
-      (j.unverified !== undefined && !(Array.isArray(j.unverified) && j.unverified.every(u => typeof u === 'string')))) {
+      ['unverified', 'failed'].some(k => j[k] !== undefined && !(Array.isArray(j[k]) && j[k].every(u => typeof u === 'string')))) {
       throw new Error(`Invalid optional fields on job ${j.id}.`);
     }
     ids.add(j.id);
@@ -104,6 +104,7 @@ export function renderReport(state) {
       let line = `- [${labels[j.status]}] ${j.title} — ${parts.join(' · ')}`;
       if (j.assumptions) line += ` · varsayım ${j.assumptions}`;
       if (j.unverified?.length) line += ` · doğrulanmayan: ${j.unverified.join(', ')}`;
+      if (j.failed?.length) line += ` · başarısız: ${j.failed.join(', ')}`;
       return line;
     }),
     '',

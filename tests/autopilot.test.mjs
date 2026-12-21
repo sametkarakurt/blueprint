@@ -79,6 +79,8 @@ test('state validation rejects unknown statuses and a running job without a sess
   assert.throws(() => validateAutopilotState(state([job('a', 'held')])));
   assert.throws(() => validateAutopilotState(state([job('Bad Id', 'queued')])));
   assert.throws(() => validateAutopilotState(state([job('a', 'done', { unverified: 'x' })])));
+  assert.throws(() => validateAutopilotState(state([job('a', 'stopped', { failed: [1] })])));
+  assert.doesNotThrow(() => validateAutopilotState(state([job('a', 'needs_review', { failed: ['x'], reason: 'r' })])));
   assert.throws(() => validateAutopilotState(state([job('a', 'done', { assumptions: -1 })])));
   assert.throws(() => validateAutopilotState(state([job('a', 'done', { model: 3 })])));
   assert.doesNotThrow(() => validateAutopilotState(state([job('a', 'running', { session_id: 's1' })])));

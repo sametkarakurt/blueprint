@@ -116,7 +116,9 @@ function finish(ctx, job, result, why) {
   if (result) {
     const n = Array.isArray(result.assumptions) ? result.assumptions.length : result.assumptions;
     if (Number.isSafeInteger(n) && n >= 0) job.assumptions = n;
-    if (Array.isArray(result.unverified) && result.unverified.every(u => typeof u === 'string')) job.unverified = result.unverified;
+    const strings = v => Array.isArray(v) && v.every(u => typeof u === 'string') ? v : null;
+    if (strings(result.unverified)) job.unverified = result.unverified;
+    if (strings(result.failed)) job.failed = result.failed;
     if (result.outcome === 'done') status = 'done';
     else if (result.outcome === 'stopped') {
       status = 'stopped';
@@ -126,7 +128,10 @@ function finish(ctx, job, result, why) {
   const leftovers = saveWip(worktree, job.id);
   if (status === 'done') {
     const risky = riskyPaths(changedPaths(worktree, night, job.branch));
-    if (leftovers) [status, reason] = ['needs_review', 'commit\'lenmemiş değişiklik kaldı (wip commit\'i)'];
+    // Only verified work reaches the night branch: a failed or unverifiable criterion needs a person.
+    if (job.failed?.length) [status, reason] = ['needs_review', `başarısız kriterler: ${job.failed.join(', ')}`];
+    else if (job.unverified?.length) [status, reason] = ['needs_review', `doğrulanmayan kriterler: ${job.unverified.join(', ')}`];
+    else if (leftovers) [status, reason] = ['needs_review', 'commit\'lenmemiş değişiklik kaldı (wip commit\'i)'];
     else if (risky.length) [status, reason] = ['needs_review', `riskli dosyalar: ${risky.join(', ')}`];
     else if (mergeJob(worktree, night, job.branch) === 'conflict') [status, reason] = ['needs_review', 'çakışma: gece dalına birleştirilemedi'];
   }
