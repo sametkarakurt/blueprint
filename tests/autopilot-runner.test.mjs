@@ -1,0 +1,275 @@
+import { test, beforeEach, after } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, unlinkSync, utimesSync, writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
+const runner = join(repoRoot, 'scripts/autopilot.mjs');
+const fake = join(repoRoot, 'tests/fixtures/fake-claude.mjs');
+const GOALS = [['sifre-sifirlama', 'Şifre sıfırlama'], ['favoriler', 'Favori tarifler'], ['arama', 'Arama']];
+
+const made = [];
+after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
+
+let root, userState, marker;
+
+const git = (dir, ...args) => {
+  const r = spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8' });
+  assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`);
+  return r.stdout.trim();
+};
+const write = (path, text) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); };
+
+function setup(goalCount = 2) {
+  const parent = realpathSync(mkdtempSync(join(tmpdir(), 'bp-ap-')));
+  made.push(parent);
+  root = join(parent, 'app');
+  mkdirSync(root);
+  spawnSync('git', ['init', '-q', '-b', 'main', root]);
+  git(root, 'config', 'user.name', 'Test');
+  git(root, 'config', 'user.email', 'test@example.com');
+  git(root, 'config', 'commit.gpgsign', 'false');
+  write(join(root, '.gitignore'), '.claude/\n');
+  write(join(root, 'README.md'), 'app\n');
+  git(root, 'add', '.');
+  git(root, 'commit', '-q', '-m', 'first');
+  userState = join(root, '.claude', 'blueprint');
+  write(join(userState, 'profile.md'), '# Profil\n');
+  write(join(userState, 'design-notes.md'), '# Notlar\n');
+  const goals = GOALS.slice(0, goalCount).map(([id, title]) => ({
+    id, title, source: 'kod', evidence: `src/${id}.tsx:1`, priority: 2, status: 'yok', flows: [], skipped: [],
+  }));
+  write(join(userState, 'goals', 'list.json'),
+    JSON.stringify({ source: 'kod', doc: null, updated: '2026-12-22', file_hashes: {}, goals }, null, 2));
+  marker = join(parent, 'calls.txt');
+}
+beforeEach(() => setup());
+
+const env = (mode, extra = {}) => {
+  const e = {
+    ...process.env, BLUEPRINT_CLAUDE_BIN: fake, BLUEPRINT_AUTOPILOT_NO_SLEEP: '1', BLUEPRINT_AUTOPILOT_NO_CAFFEINATE: '1',
+    FAKE_MODE: mode, FAKE_MARKER: marker, ...extra,
+  };
+  delete e.BLUEPRINT_AUTOPILOT_CAFFEINATED;
+  return e;
+};
+const run = (mode, args = [], extra = {}) =>
+  spawnSync(process.execPath, [runner, '--root', root, ...args], { encoding: 'utf8', env: env(mode, extra), timeout: 60000 });
+function start(mode, extra = {}) {
+  const child = spawn(process.execPath, [runner, '--root', root], { env: env(mode, extra), stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '';
+  child.stdout.on('data', d => { out += d; });
+  child.stderr.on('data', d => { out += d; });
+  const done = new Promise(resolve => child.on('close', (code, signal) => resolve({ code, signal, out })));
+  return { child, done };
+}
+async function until(check, ms = 10000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    try { if (check()) return; } catch { /* not there yet */ }
+    await new Promise(r => setTimeout(r, 50));
+  }
+  throw new Error('timed out waiting');
+}
+
+const statePath = () => join(userState, 'autopilot', 'state.json');
+const state = () => JSON.parse(readFileSync(statePath(), 'utf8'));
+const jobs = () => state().jobs;
+const calls = () => (existsSync(marker) ? readFileSync(marker, 'utf8').split('\n').filter(Boolean) : []);
+const resetCalls = () => { for (const f of [marker, `${marker}.n`]) if (existsSync(f)) unlinkSync(f); };
+const report = () => readFileSync(join(userState, 'autopilot', 'report.md'), 'utf8');
+const mergesOnNight = () => Number(git(root, 'rev-list', '--merges', '--count', state().night_branch));
+const lastCommitOn = branch => git(root, 'log', '-1', '--format=%s', branch);
+const worktreeOf = () => join(dirname(root), `${basename(root)}-autopilot`);
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+test('two finished jobs are merged into the night branch and reported', () => {
+  const r = run('ok,ok,goals');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(jobs().map(j => j.status), ['done', 'done']);
+  assert.equal(mergesOnNight(), 2);
+  assert.match(report(), /^Biten 2 /m);
+  assert.ok(existsSync(join(userState, 'features', 'sifre-sifirlama', 'result.json')));
+  assert.equal(jobs()[0].assumptions, 2);
+  // The user's checkout stays on main and untouched.
+  assert.equal(git(root, 'branch', '--show-current'), 'main');
+  assert.equal(git(root, 'status', '--porcelain'), '');
+  assert.ok(!existsSync(join(root, 'src')));
+  // Goals refresh was synced back: the first goal is now var.
+  const list = JSON.parse(readFileSync(join(userState, 'goals', 'list.json'), 'utf8'));
+  assert.equal(list.goals[0].status, 'var');
+  assert.match(readFileSync(join(userState, 'autopilot', 'runner.log'), 'utf8'), /^\d{4}-\d{2}-\d{2}T\S+ sifre-sifirlama \S/m);
+});
+
+test('a limit waits and resumes the same session', () => {
+  const r = run('limit,ok,ok,goals');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const first = calls()[0].match(/--resume (\S+)/);
+  assert.equal(first, null);
+  assert.match(calls()[1], /--resume sess-/);
+  assert.match(calls()[1], /Limit yenilendi\. Aynı Blueprint işine kaldığın yerden, otomatik modda devam et\./);
+  assert.equal(state().limit_waits.length, 1);
+  assert.equal(jobs()[0].status, 'done');
+  assert.equal(jobs()[0].attempts, 0);
+});
+
+test('a crash is retried once in the same session, then marked failed', () => {
+  const r = run('crash,crash,ok,goals');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(calls().length, 4);
+  assert.equal(jobs()[0].status, 'failed');
+  assert.ok(jobs()[0].reason);
+  assert.equal(jobs()[1].status, 'done');
+  assert.match(report(), /## Sana kaldı\n- Şifre sıfırlama — /);
+});
+
+test('a stale result.json does not count as done', () => {
+  const night = `blueprint/autopilot-${today()}`;
+  git(root, 'worktree', 'add', '-q', '-b', night, worktreeOf(), 'main');
+  const stale = join(worktreeOf(), '.claude', 'blueprint', 'features', 'sifre-sifirlama', 'result.json');
+  write(stale, JSON.stringify({ slug: 'sifre-sifirlama', outcome: 'done', mode: 'otomatik', assumptions: 0 }));
+  const old = new Date('2020-01-01T00:00:00Z');
+  utimesSync(stale, old, old);
+  const r = run('crash,crash,ok,goals');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(jobs()[0].status, 'failed');
+  assert.equal(jobs()[1].status, 'done');
+  assert.equal(mergesOnNight(), 1);
+});
+
+test('a risky diff is kept off the night branch as needs_review', () => {
+  const r = run('risky,ok,goals');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(jobs()[0].status, 'needs_review');
+  assert.match(jobs()[0].reason, /db\/migrations\/sifre-sifirlama\.sql/);
+  assert.equal(mergesOnNight(), 1);
+});
+
+test('a stopped job keeps its stop reason and is not merged', () => {
+  const r = run('stopped,ok,goals');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(jobs()[0].status, 'stopped');
+  assert.equal(jobs()[0].reason, 'onay gerekiyor: ödeme');
+  assert.equal(mergesOnNight(), 1);
+  assert.equal(state().consecutive_failures, 0);
+});
+
+test('leftover changes from a failed job become a wip commit and the run goes on', () => {
+  const r = run('dirty,dirty,ok,goals');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(lastCommitOn('blueprint/sifre-sifirlama'), /^wip: autopilot sifre-sifirlama/);
+  assert.equal(jobs()[0].status, 'failed');
+  assert.equal(jobs()[1].status, 'done');
+});
+
+test('three failures in a row stop the runner', () => {
+  setup(3);
+  const r = run('stopped,stopped,stopped');
+  assert.equal(r.status, 3, r.stdout + r.stderr);
+  assert.deepEqual(jobs().map(j => j.status), ['stopped', 'stopped', 'stopped']);
+  assert.equal(state().consecutive_failures, 3);
+  assert.equal(calls().length, 3);
+});
+
+test('limit waits do not count as failures', () => {
+  const r = run('limit,limit,limit,ok,ok,goals');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(state().consecutive_failures, 0);
+  assert.equal(state().limit_waits.length, 3);
+  assert.deepEqual(jobs().map(j => j.status), ['done', 'done']);
+});
+
+test('a restart resumes the running job with its session id', async () => {
+  const first = start('hang', { FAKE_HANG_MS: '20000' });
+  await until(() => jobs()[0].session_id);
+  const id = jobs()[0].session_id;
+  first.child.kill('SIGINT');
+  const r1 = await first.done;
+  assert.equal(r1.code, 130, r1.out);
+  assert.equal(jobs()[0].status, 'running');
+  assert.equal(jobs()[0].session_id, id);
+  assert.ok(!existsSync(join(userState, 'autopilot', 'runner.lock')));
+  resetCalls();
+  const r2 = run('ok,ok,goals');
+  assert.equal(r2.status, 0, r2.stdout + r2.stderr);
+  assert.match(calls()[0], new RegExp(`--resume ${id}`));
+  assert.equal(calls().length, 3);
+  assert.deepEqual(jobs().map(j => j.status), ['done', 'done']);
+});
+
+test('a second runner exits while the first is alive', async () => {
+  const first = start('hang', { FAKE_HANG_MS: '20000' });
+  try {
+    await until(() => jobs()[0].session_id);
+    const second = run('ok', [], { FAKE_MARKER: `${marker}-second` });
+    assert.equal(second.status, 2, second.stdout + second.stderr);
+    assert.match(second.stdout + second.stderr, new RegExp(`zaten çalışıyor \\(pid ${first.child.pid}\\)`));
+    assert.ok(!existsSync(`${marker}-second`));
+  } finally {
+    first.child.kill('SIGINT');
+    await first.done;
+  }
+});
+
+test("a dead runner's lock is taken over", () => {
+  write(join(userState, 'autopilot', 'runner.lock'), JSON.stringify({ pid: 2 ** 22 + 12345, started_at: '2026-12-21T22:00:00Z' }));
+  const r = run('ok,ok,goals');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(jobs().map(j => j.status), ['done', 'done']);
+  assert.ok(!existsSync(join(userState, 'autopilot', 'runner.lock')));
+});
+
+test('every claude call is in auto mode and cannot ask or push', () => {
+  write(join(userState, 'autopilot', 'config.json'), JSON.stringify({ allowedTools: ['Bash(make test:*)'] }));
+  const r = run('ok,ok,goals');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(calls().length, 3);
+  for (const c of calls()) {
+    assert.match(c, /--permission-mode auto/);
+    assert.match(c, /--output-format stream-json --verbose/);
+    assert.match(c, /--allowedTools Read Edit Write Glob Grep Agent .*Bash\(make test:\*\)/);
+    assert.match(c, /--disallowedTools.*AskUserQuestion.*Bash\(git push:\*\)/);
+    assert.doesNotMatch(c, /dangerously/);
+  }
+  assert.match(calls()[0], /--model sonnet --effort medium/);
+  assert.match(calls()[0], /^-p \/blueprint:feature Şifre sıfırlama — kanıt: src\/sifre-sifirlama\.tsx:1 slug=sifre-sifirlama mod=otomatik /);
+  assert.match(calls().at(-1), /^-p \/blueprint:goals mod=otomatik .*--model haiku --effort low/);
+  assert.match(calls().at(-1), /--disallowedTools.*Bash\(git commit:\*\)/);
+  assert.doesNotMatch(calls()[0], /--disallowedTools.*Bash\(git commit:\*\)/);
+});
+
+test('a tracked blueprint state stops before anything runs', () => {
+  git(root, 'add', '-f', '.claude/blueprint/profile.md');
+  git(root, 'commit', '-q', '-m', 'track state');
+  const r = run('ok,ok,goals');
+  assert.equal(r.status, 4, r.stdout + r.stderr);
+  assert.ok(!existsSync(marker));
+  assert.ok(!existsSync(statePath()));
+  assert.ok(!existsSync(worktreeOf()));
+});
+
+test('a missing goal list stops before anything runs', () => {
+  rmSync(join(userState, 'goals'), { recursive: true });
+  const r = run('ok');
+  assert.equal(r.status, 4, r.stdout + r.stderr);
+  assert.ok(!existsSync(marker));
+});
+
+test('--dry-run prints the queue and writes nothing', () => {
+  const r = run('ok,ok,goals', ['--dry-run']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(!existsSync(statePath()));
+  assert.ok(!existsSync(join(userState, 'autopilot')));
+  assert.ok(!existsSync(marker));
+  assert.ok(!existsSync(worktreeOf()));
+  assert.match(r.stdout, /sifre-sifirlama/);
+  assert.match(r.stdout, /favoriler/);
+});

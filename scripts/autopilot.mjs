@@ -1,0 +1,344 @@
+#!/usr/bin/env node
+// Blueprint Autopilot runner: takes Goals' missing work one job at a time, runs each as a headless
+// `claude -p "/blueprint:feature … mod=otomatik"` session in its own worktree, waits out usage limits
+// and resumes the same session, merges finished jobs into one night branch and writes a report.
+//   node scripts/autopilot.mjs --root <project> [--base <branch>] [--dry-run]
+// Exit: 0 queue finished; 2 already running; 3 three failures in a row; 4 cannot start; 130 Ctrl-C.
+// Never touches the user's checkout or base branch; never pushes, rebases or opens PRs.
+import { existsSync, lstatSync, realpathSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { isMain, readState } from '../plugins/blueprint/scripts/lib/state.mjs';
+import { riskyPaths } from '../plugins/blueprint/scripts/lib/autopilot.mjs';
+import { backoffMinutes, detectClaudeLimit, parseEvents } from './lib/claude-limit.mjs';
+import {
+  changedPaths, ensureWorktree, isDirty, mergeJob, saveWip, startJob, syncIn, syncOut, uncommitted,
+} from './lib/autopilot-workspace.mjs';
+import {
+  CONTINUE_PROMPT, Exit, FEATURE, GOALS_PROMPT, GOALS_RUN, LIMIT_PROMPT, claudeArgs, lastLine, freshQueue, git, iso,
+  localDate, openStore, parseArgs, pause, preflight, say, switchTo, takeLock,
+} from './lib/autopilot-runner.mjs';
+
+const SCRIPT = fileURLToPath(import.meta.url);
+const MEASURE = join(dirname(SCRIPT), 'measure.mjs');
+const MAX_FAILURES = 3;
+const LIMIT_MARGIN_MS = 2 * 60000;
+const ACTIVE = ['running', 'waiting_limit'];
+const OPEN = ['queued', ...ACTIVE];
+const LABELS = { done: 'bitti', needs_review: 'inceleme gerekiyor', stopped: 'durdu', failed: 'hata' };
+
+// ---- claude ----
+
+let current = null;
+
+// Streams stdout line by line so the session id is saved as soon as it appears.
+// Only result and assistant-error events are kept: tool output never decides a limit.
+function runClaude(cwd, args, onSession) {
+  return new Promise(resolve => {
+    const child = spawn(process.env.BLUEPRINT_CLAUDE_BIN || 'claude', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+    current = child;
+    const events = [];
+    let buffer = '';
+    let stderr = '';
+    let session = null;
+    let failure = null;
+    const take = line => {
+      const [event] = parseEvents(line);
+      if (!event) return;
+      if (!session && typeof event.session_id === 'string' && event.session_id) {
+        session = event.session_id;
+        onSession(session);
+      }
+      if (event.type === 'result' || (event.type === 'assistant' && event.error)) events.push(event);
+    };
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', chunk => {
+      buffer += chunk;
+      for (let i = buffer.indexOf('\n'); i >= 0; i = buffer.indexOf('\n')) {
+        take(buffer.slice(0, i));
+        buffer = buffer.slice(i + 1);
+      }
+    });
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(-4000); });
+    let settled = false;
+    const done = code => {
+      if (settled) return;
+      settled = true;
+      current = null;
+      if (buffer) take(buffer);
+      resolve({ code, events, stderr, failure, session });
+    };
+    child.on('error', error => { failure = error; done(null); });
+    child.on('close', code => done(code));
+  });
+}
+
+// ---- the loop ----
+
+async function claude(ctx, prompt, settings, resume, onSession = () => {}) {
+  const res = await runClaude(ctx.worktree, claudeArgs(prompt, settings, resume, ctx.extraAllowed), onSession);
+  if (res.failure?.code === 'ENOENT') throw new Exit(4, 'claude komutu bulunamadı. Claude Code kurulu ve PATH\'te olmalı.');
+  if (res.failure) throw res.failure;
+  const limit = detectClaudeLimit(res.events);
+  if (!limit.limited) ctx.unreadWaits = 0;
+  return { ...res, limit };
+}
+
+async function waitLimit(ctx, slug, resetAt) {
+  const now = Date.now();
+  const ms = resetAt ? Math.max(0, resetAt.getTime() + LIMIT_MARGIN_MS - now) : backoffMinutes(ctx.unreadWaits++) * 60000;
+  const until = iso(now + ms);
+  ctx.state.limit_waits.push({ at: iso(now), until, minutes: Math.round(ms / 60000) });
+  ctx.save();
+  ctx.store.log(slug, `limit bekleniyor ${until}`);
+  say(`Kullanım limiti doldu; ${new Date(until).toLocaleString('tr-TR')} saatine kadar bekleniyor.`);
+  await pause(ms);
+}
+
+function readResult(worktree, job) {
+  const path = join(worktree, '.claude', 'blueprint', 'features', job.id, 'result.json');
+  try {
+    const info = lstatSync(path);
+    if (!info.isFile() || info.mtimeMs < Date.parse(job.started_at)) return null;
+    const result = JSON.parse(readState(path));
+    return result && typeof result === 'object' && typeof result.outcome === 'string' ? result : null;
+  } catch { return null; }
+}
+
+function finish(ctx, job, result, why) {
+  const { root, worktree, night, state, store } = ctx;
+  let status = 'failed';
+  let reason = why;
+  if (result) {
+    const n = Array.isArray(result.assumptions) ? result.assumptions.length : result.assumptions;
+    if (Number.isSafeInteger(n) && n >= 0) job.assumptions = n;
+    if (Array.isArray(result.unverified) && result.unverified.every(u => typeof u === 'string')) job.unverified = result.unverified;
+    if (result.outcome === 'done') status = 'done';
+    else if (result.outcome === 'stopped') {
+      status = 'stopped';
+      reason = typeof result.stop_reason === 'string' && result.stop_reason.trim() ? result.stop_reason : 'durdu (neden yazılmadı)';
+    } else reason = `sonuç: ${String(result.outcome).slice(0, 80)}`;
+  }
+  const leftovers = saveWip(worktree, job.id);
+  if (status === 'done') {
+    const risky = riskyPaths(changedPaths(worktree, night, job.branch));
+    if (leftovers) [status, reason] = ['needs_review', 'commit\'lenmemiş değişiklik kaldı (wip commit\'i)'];
+    else if (risky.length) [status, reason] = ['needs_review', `riskli dosyalar: ${risky.join(', ')}`];
+    else if (mergeJob(worktree, night, job.branch) === 'conflict') [status, reason] = ['needs_review', 'çakışma: gece dalına birleştirilemedi'];
+  }
+  switchTo(worktree, night);
+  syncOut(root, worktree, { slug: job.id });
+  job.status = status;
+  if (reason) job.reason = reason;
+  else delete job.reason;
+  job.finished_at = iso();
+  state.consecutive_failures = status === 'stopped' || status === 'failed' ? state.consecutive_failures + 1 : 0;
+  ctx.save();
+  store.log(job.id, reason ? `${status} ${reason}` : status);
+  say(`${job.title}: ${LABELS[status]}${reason ? ` — ${reason}` : ''}`);
+}
+
+// Returns { limit } when the job must wait for the usage limit; otherwise the job is finished.
+async function runJob(ctx, job) {
+  const { root, worktree, night, store } = ctx;
+  syncIn(root, worktree);
+  job.branch = startJob(worktree, night, job.id);
+  Object.assign(job, { model: FEATURE.model, effort: FEATURE.effort });
+  job.started_at ??= iso();
+  let how = job.session_id ? (job.status === 'waiting_limit' ? 'limit' : 'continue') : 'fresh';
+  for (;;) {
+    const resume = how === 'fresh' ? null : job.session_id;
+    const prompt = how === 'fresh' ? job.request : how === 'limit' ? LIMIT_PROMPT : CONTINUE_PROMPT;
+    ctx.save();
+    store.log(job.id, resume ? `sürdürülüyor ${resume}` : 'başladı');
+    say(`${job.title}: ${resume ? 'sürdürülüyor' : 'başladı'} (${job.branch})`);
+    const res = await claude(ctx, prompt, FEATURE, resume, id => {
+      Object.assign(job, { session_id: id, status: 'running' });
+      ctx.save();
+      store.log(job.id, `oturum ${id}`);
+    });
+    if (res.limit.limited) {
+      job.status = job.session_id ? 'waiting_limit' : 'queued';
+      ctx.save();
+      return { limit: res.limit };
+    }
+    const result = readResult(worktree, job);
+    if (result) return finish(ctx, job, result);
+    const why = res.code === 0 ? 'sonuç yok' : `çöktü (çıkış ${res.code})${lastLine(res.stderr) ? `: ${lastLine(res.stderr).slice(0, 160)}` : ''}`;
+    if (job.attempts >= 1) return finish(ctx, job, null, why);
+    job.attempts += 1;
+    // A failed --resume (e.g. session not found) is retried once in a fresh session with the same request.
+    if (resume) {
+      delete job.session_id;
+      job.status = 'queued';
+      how = 'fresh';
+    } else how = job.session_id ? 'continue' : 'fresh';
+    store.log(job.id, `yeniden deneniyor (${why})`);
+  }
+}
+
+// Runs Goals in update mode and appends goals that are new to this run. True when there is new work.
+async function refreshGoals(ctx) {
+  const { root, worktree, night, state, store } = ctx;
+  switchTo(worktree, night);
+  syncIn(root, worktree);
+  store.log('-', 'goals güncelleniyor');
+  say('Kuyruk bitti; Goals güncelleniyor.');
+  for (;;) {
+    const res = await claude(ctx, GOALS_PROMPT, GOALS_RUN, null);
+    if (res.limit.limited) { await waitLimit(ctx, '-', res.limit.resetAt); continue; }
+    if (res.code !== 0) store.log('-', `goals güncellemesi başarısız (çıkış ${res.code})`);
+    break;
+  }
+  syncOut(root, worktree, { goals: true });
+  let built;
+  try { built = freshQueue(worktree, store.log); }
+  catch (error) { store.log('-', `kuyruk kurulamadı: ${error.message}`); return false; }
+  const known = new Set(state.jobs.map(j => j.id));
+  const fresh = [...built.queue, ...built.held].filter(j => !known.has(j.id));
+  state.jobs.push(...fresh);
+  ctx.save();
+  store.log('-', `yeni iş ${fresh.filter(j => j.status === 'queued').length}`);
+  return fresh.some(j => j.status === 'queued');
+}
+
+async function loop(ctx) {
+  for (;;) {
+    const { state } = ctx;
+    const job = state.jobs.find(j => ACTIVE.includes(j.status)) ?? state.jobs.find(j => j.status === 'queued');
+    if (!job) {
+      if (await refreshGoals(ctx)) continue;
+      return;
+    }
+    const outcome = await runJob(ctx, job);
+    if (outcome?.limit) {
+      await waitLimit(ctx, job.id, outcome.limit.resetAt);
+      continue;
+    }
+    if (state.consecutive_failures >= MAX_FAILURES) {
+      ctx.store.log('-', 'üst üste 3 hata; durdu');
+      throw new Exit(3, `Üst üste ${MAX_FAILURES} iş durdu ya da hata verdi; Autopilot durdu. Rapor: ${join(ctx.store.dir, 'report.md')}`);
+    }
+  }
+}
+
+// Leftover edits of a job interrupted by Ctrl-C would block switching branches: keep them as a wip commit.
+function salvage(state, root, store) {
+  const job = state.jobs.find(j => OPEN.includes(j.status) && j.started_at);
+  const wt = state.worktree;
+  if (!job || !existsSync(wt)) return;
+  const listed = git(root, ['worktree', 'list', '--porcelain']).out.split('\n')
+    .filter(l => l.startsWith('worktree ')).map(l => l.slice(9));
+  const real = realpathSync(wt);
+  const top = git(wt, ['rev-parse', '--show-toplevel']).out;
+  if (!listed.some(p => p === wt || p === real) || !top || realpathSync(top) !== real) return;
+  if (git(wt, ['branch', '--show-current']).out === `blueprint/${job.id}` && saveWip(wt, job.id)) {
+    store.log(job.id, 'yarıda kalan değişiklikler wip commit\'i olarak saklandı');
+  }
+}
+
+function caffeinated(argv) {
+  return new Promise(resolve => {
+    const child = spawn('caffeinate', ['-i', process.execPath, SCRIPT, ...argv], {
+      stdio: 'inherit', env: { ...process.env, BLUEPRINT_AUTOPILOT_CAFFEINATED: '1' },
+    });
+    const ignore = () => {}; // Ctrl-C reaches the whole process group; the inner runner handles it.
+    const forward = signal => () => child.kill(signal);
+    const handlers = [['SIGINT', ignore], ['SIGTERM', forward('SIGTERM')], ['SIGHUP', forward('SIGHUP')]];
+    for (const [s, h] of handlers) process.on(s, h);
+    child.on('error', () => {
+      for (const [s, h] of handlers) process.off(s, h);
+      resolve(null);
+    });
+    child.on('close', (code, signal) => resolve(code ?? (signal === 'SIGINT' ? 130 : 1)));
+  });
+}
+
+export async function main(argv) {
+  const opts = parseArgs(argv);
+  const root = preflight(opts.root);
+  const dirty = uncommitted(root);
+  if (opts.dryRun) {
+    const { queue, held } = freshQueue(root, (slug, event) => say(`Uyarı: ${event}`));
+    if (dirty.length) say(`Uyarı: commit'lenmemiş ${dirty.length} değişiklik var; gece dalı son commit'ten açılır, bunlar işlere geçmez.`);
+    say(`Kuyruk (${queue.length}):`);
+    for (const j of queue) say(`- ${j.id} · ${j.title}`);
+    say(`Tutulan (${held.length}):`);
+    for (const j of held) say(`- ${j.id} · ${j.title} — neden: ${j.reason}`);
+    return 0;
+  }
+  const env = process.env;
+  if (env.BLUEPRINT_AUTOPILOT_NO_CAFFEINATE !== '1' && env.BLUEPRINT_AUTOPILOT_CAFFEINATED !== '1') {
+    if (process.platform === 'darwin') {
+      const code = await caffeinated(argv);
+      if (code !== null) return code;
+      say('Uyarı: caffeinate başlatılamadı; bilgisayarın uykuya geçmediğinden emin ol.');
+    } else say('Uyarı: bu sistemde uyku engellenmiyor; bilgisayarın uykuya geçmediğinden emin ol.');
+  }
+  const store = openStore(root);
+  const release = takeLock(store);
+  const ctx = { root, store, state: null, unreadWaits: 0, extraAllowed: store.allowedTools() };
+  ctx.save = () => store.write(ctx.state);
+  const stop = (signal, code) => () => {
+    if (current) current.kill('SIGTERM');
+    try {
+      if (ctx.state) ctx.save();
+      store.log('-', `durduruldu (${signal})`);
+    } catch { /* exit anyway */ }
+    release();
+    say('Autopilot durduruldu. Yeniden başlatınca kaldığı yerden sürer.');
+    process.exit(code);
+  };
+  process.on('SIGINT', stop('SIGINT', 130));
+  process.on('SIGTERM', stop('SIGTERM', 143));
+  process.on('SIGHUP', stop('SIGHUP', 129));
+  try {
+    if (dirty.length) say(`Uyarı: commit'lenmemiş ${dirty.length} değişiklik var; onlara dokunulmaz, gece dalı son commit'ten açılır.`);
+    let state = store.read();
+    const resuming = Boolean(state?.jobs.some(j => OPEN.includes(j.status)));
+    let base = opts.base;
+    let date = localDate();
+    if (resuming) {
+      base = state.base;
+      date = state.night_branch.replace(/^blueprint\/autopilot-/, '');
+      salvage(state, root, store);
+    } else if (!base) {
+      base = git(root, ['branch', '--show-current']).out || git(root, ['rev-parse', 'HEAD']).out;
+    }
+    const { worktree, night } = ensureWorktree(root, base, date);
+    Object.assign(ctx, { worktree, night });
+    syncIn(root, worktree);
+    if (resuming) {
+      state.consecutive_failures = 0;
+      store.log('-', `sürdürülüyor ${state.run}`);
+    } else {
+      const { queue, held } = freshQueue(worktree, store.log);
+      state = {
+        run: `autopilot-${date}`, root, base, night_branch: night, worktree, started_at: iso(),
+        consecutive_failures: 0, limit_waits: [], jobs: [...queue, ...held],
+      };
+      store.log('-', `başladı ${state.run} (${queue.length} iş, ${held.length} tutuldu)`);
+    }
+    ctx.state = state;
+    ctx.save();
+    say(`Autopilot: gece dalı ${night}, çalışma kopyası ${worktree}. Rapor: ${join(store.dir, 'report.md')}`);
+    await loop(ctx);
+    const measured = spawnSync(process.execPath,
+      [MEASURE, 'record-autopilot', '--root', root, '--run', 'autopilot/state.json', '--unmeasured'], { encoding: 'utf8' });
+    store.log('-', measured.status === 0 ? 'ölçüm kaydedildi' : 'ölçüm kaydedilemedi');
+    store.log('-', 'bitti');
+    say(`Kuyruk bitti. Rapor: ${join(store.dir, 'report.md')}`);
+    return 0;
+  } finally {
+    release();
+  }
+}
+
+if (isMain(import.meta.url)) {
+  main(process.argv.slice(2)).then(code => process.exit(code), error => {
+    process.stderr.write(`${error.message}\n`);
+    process.exit(error instanceof Exit ? error.code : 1);
+  });
+}
