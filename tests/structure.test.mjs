@@ -127,7 +127,7 @@ test('Codex flow review has the same scenario test mode', () => {
 test('goals stays read-only, lists before it hands off and is measured apart', () => {
   const skill = read(`${pluginRoot}/skills/goals/SKILL.md`);
   for (const term of ['claim goals', 'record-goals', 'goal-scan.mjs', 'goal-status.mjs', 'list.json', 'goals.jsonl', 'Koddan çıkar',
-    'Doküman var', '40', '3', 'akış=', '$blueprint:flow-review', '$blueprint:feature', 'yenile', 'test']) assert.ok(skill.includes(term), term);
+    'Doküman var', '40', '3', 'akış=', 'alt akışlar', '$blueprint:flow-review', '$blueprint:feature', 'yenile', 'test']) assert.ok(skill.includes(term), term);
   assert.doesNotMatch(skill, /metrics\.jsonl|ideas\.jsonl|flows\.jsonl/);
   assert.match(read(`${pluginRoot}/workflow.md`), /Goals/);
 });

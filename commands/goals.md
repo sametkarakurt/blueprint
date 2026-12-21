@@ -45,7 +45,7 @@ Run `node "<PLUGIN_ROOT>/scripts/goal-scan.mjs" --root "<PROJECT_ROOT>" [--serve
 
 ## 5. Update mode
 - Rescan only files whose `git hash-object` differs from `list.json.file_hashes` (section 2). A `yok` goal whose route now appears becomes `var`. For a document source, if `doc.hash` changed, read only the changed part and put new or removed goals to the user.
-- Run `node "<PLUGIN_ROOT>/scripts/goal-status.mjs" --root "<PROJECT_ROOT>" --state ".claude/blueprint"`. It prints each goal's status from the latest Flow Review runs, the skipped steps, `değişti, yeniden test edilmeli` for a passed flow whose files changed and the completion line. Write the statuses and skipped steps into `list.json`, then continue with section 4.
+- Run `node "<PLUGIN_ROOT>/scripts/goal-status.mjs" --root "<PROJECT_ROOT>" --state ".claude/blueprint"`. It prints each goal's status from the latest Flow Review runs, the skipped steps, `değişti, yeniden test edilmeli` for a passed flow whose files changed and the completion line. A line ending in `alt akışlar: …` names flows that Flow Review split off with `parent_flow`; add those slugs to the goal's `flows`. Write the statuses and skipped steps into `list.json`, then continue with section 4.
 
 ## 6. Record and close
 - Write `goals/<run>.md` (list, picks, requests) and `goals/<run>.json` from `${CLAUDE_PLUGIN_ROOT}/plugins/blueprint/templates/goals-run.example.json`: `mode` (`ilk`, `güncelleme` or `yenile`), `source`, `goals_total`, `counts` for every status, `picked` with each request, `agent_attempts: 0`.

@@ -52,17 +52,24 @@ export function validateGoalsRun(run, slug) {
   if (!count(run.agent_attempts)) throw new Error('Expected a nonnegative agent_attempts count.');
 }
 
+// The newest test walk; a plain review after it neither passes nor fails the flow.
+export function lastTestedRun(runs) {
+  return runs.findLast(run => run.tested) ?? null;
+}
+
 // Status of one flow from its Flow Review runs (date order); null leaves the stored status in place.
+// Open findings come from the newest run; pass, fail and staleness from the newest test walk.
 export function flowStatus(runs, currentHashes) {
   const none = { status: null, skipped: [], stale: false };
   const latest = runs.at(-1);
   if (!latest) return none;
   const open = latest.findings.filter(f => f.status === 'listed' || f.status === 'picked');
-  const results = latest.tested ? latest.scenario_results : [];
+  const test = lastTestedRun(runs);
+  const results = test ? test.scenario_results : [];
   if (results.some(r => r.result === 'kaldı') || open.some(f => f.type === 'hata')) return { ...none, status: 'hatalı' };
   if (open.some(f => f.type === 'eksik')) return { ...none, status: 'yarım' };
-  if (!latest.tested) return none;
-  if (Object.entries(latest.file_hashes).some(([path, hash]) => currentHashes[path] !== hash)) {
+  if (!test) return none;
+  if (Object.entries(test.file_hashes).some(([path, hash]) => currentHashes[path] !== hash)) {
     return { status: 'var', skipped: [], stale: true };
   }
   return { status: 'geçti', skipped: results.filter(r => r.result === 'atlandı').map(r => r.step), stale: false };

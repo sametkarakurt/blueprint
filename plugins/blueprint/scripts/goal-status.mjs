@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { isMain, readState, stateDirectory } from './lib/state.mjs';
 import { flowRunFile, validateFlowRun } from './lib/flows.mjs';
-import { flowStatus, goalStatus, validateGoalList } from './lib/goals.mjs';
+import { flowStatus, goalStatus, lastTestedRun, validateGoalList } from './lib/goals.mjs';
 
 const usage = 'Usage: goal-status.mjs --root <project> --state <.claude/blueprint|.codex/blueprint>';
 const hosts = { '.claude/blueprint': 'claude', '.codex/blueprint': 'codex' };
@@ -44,20 +44,42 @@ export function main(args) {
   if (!host) throw new Error(usage);
   const list = JSON.parse(readState(join(stateDirectory(root, ['goals'], false, host), 'list.json')));
   validateGoalList(list);
+  // Each flow folder is read once; sub-flows split off by Flow Review name their parent_flow.
+  const cache = new Map();
+  const read = flow => {
+    if (!cache.has(flow)) {
+      const broken = [];
+      cache.set(flow, { runs: flowRuns(root, host, flow, broken), broken });
+    }
+    return cache.get(flow);
+  };
+  let folders = [];
+  try { folders = readdirSync(stateDirectory(root, ['flows'], false, host)).sort(); } catch { /* no flows yet */ }
+  const children = new Map();
+  for (const folder of folders) {
+    for (const parent of new Set(read(folder).runs.map(run => run.parent_flow).filter(Boolean))) {
+      children.set(parent, [...(children.get(parent) ?? []), folder]);
+    }
+  }
+  const resultOf = flow => {
+    const { runs } = read(flow);
+    const hashes = Object.fromEntries(Object.keys(lastTestedRun(runs)?.file_hashes ?? {}).map(p => [p, hashOf(root, p)]));
+    return runs.length ? flowStatus(runs, hashes) : null;
+  };
   const lines = [];
   let passed = 0;
   for (const goal of list.goals) {
-    const broken = [];
-    const results = goal.flows.map(flow => {
-      const runs = flowRuns(root, host, flow, broken);
-      const hashes = Object.fromEntries(Object.keys(runs.at(-1)?.file_hashes ?? {}).map(p => [p, hashOf(root, p)]));
-      return runs.length ? flowStatus(runs, hashes) : null;
-    });
+    const subs = goal.flows.flatMap(flow => (children.get(flow) ?? []).filter(sub => !goal.flows.includes(sub)));
+    // A split parent with no runs of its own is judged by its sub-flows only.
+    const flows = [...goal.flows.filter(flow => read(flow).runs.length || !children.has(flow)), ...subs];
+    const broken = flows.flatMap(flow => read(flow).broken);
+    const results = flows.map(resultOf);
     const { status, skipped, stale } = goalStatus(goal, results);
     if (status === 'geçti') passed++;
     let line = `${goal.id} · ${status}`;
     if (status === 'geçti' && skipped.length) line += ` (${skipped.length} adım atlandı: ${skipped.join(', ')})`;
     if (stale) line += ' · değişti, yeniden test edilmeli';
+    if (subs.length) line += ` · alt akışlar: ${subs.join(', ')}`;
     if (broken.length) line += ` · okunamadı: ${broken.join(', ')}`;
     lines.push(line);
   }

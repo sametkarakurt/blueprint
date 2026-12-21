@@ -44,7 +44,7 @@ Run `node "<plugin-root>/scripts/goal-scan.mjs" --root "<project-root>" [--serve
 ## Update mode
 
 - Rescan only files whose `git hash-object` differs from `list.json.file_hashes`. A `yok` goal whose route now appears becomes `var`. For a document source, if `doc.hash` changed, read only the changed part and put new or removed goals to the user.
-- Run `node "<plugin-root>/scripts/goal-status.mjs" --root "<project-root>" --state ".codex/blueprint"`. It prints each goal's status from the latest Flow Review runs, skipped steps, `değişti, yeniden test edilmeli` for a passed flow whose files changed, and the completion line. Write the statuses and skipped steps into `list.json`, then hand on as above.
+- Run `node "<plugin-root>/scripts/goal-status.mjs" --root "<project-root>" --state ".codex/blueprint"`. It prints each goal's status from the latest Flow Review runs, skipped steps, `değişti, yeniden test edilmeli` for a passed flow whose files changed, and the completion line. A line ending in `alt akışlar: …` names flows that Flow Review split off with `parent_flow`; add those slugs to the goal's `flows`. Write the statuses and skipped steps into `list.json`, then hand on as above.
 
 ## Record and close
 

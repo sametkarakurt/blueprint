@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { flowStatus, goalStatus, goalsRunFormat, statuses, validateGoalList, validateGoalsRun }
+import { flowStatus, goalStatus, lastTestedRun, goalsRunFormat, statuses, validateGoalList, validateGoalsRun }
   from '../plugins/blueprint/scripts/lib/goals.mjs';
 
 const script = fileURLToPath(new URL('../plugins/blueprint/scripts/goal-status.mjs', import.meta.url));
@@ -50,6 +50,18 @@ test('a deleted file counts as changed', () => {
 test('only the latest run decides', () => {
   const old = tested([{ step: 'Kaydet', result: 'kaldı', observed: 'hata' }], { date: '2026-12-20T10:00:00Z' });
   assert.equal(flowStatus([old, tested([pass])], { 'web/app.js': H }).status, 'geçti');
+});
+
+test('a plain review after a pass keeps the pass and still sees changes', () => {
+  const review = flowRun({ date: '2026-12-23T10:00:00Z', walked: false });
+  assert.deepEqual(flowStatus([tested([pass]), review], { 'web/app.js': H }), { status: 'geçti', skipped: [], stale: false });
+  assert.deepEqual(flowStatus([tested([pass]), review], { 'web/app.js': 'b'.repeat(40) }), { status: 'var', skipped: [], stale: true });
+  assert.equal(lastTestedRun([tested([pass]), review]).date, '2026-12-22T10:00:00Z');
+});
+
+test('a failed test stays hatalı until a newer test passes', () => {
+  const failed = tested([{ step: 'Kaydet', result: 'kaldı', observed: 'hata' }]);
+  assert.equal(flowStatus([failed, flowRun({ date: '2026-12-23T10:00:00Z', walked: false })], { 'web/app.js': H }).status, 'hatalı');
 });
 
 test('an untested clean run or no run gives null', () => {
@@ -160,4 +172,28 @@ test('goal-status fails without a goal list or with an unknown state folder', ()
   const root = mkdtempSync(join(tmpdir(), 'goal-status-'));
   assert.equal(status('--root', root, '--state', '.claude/blueprint').status, 1);
   assert.equal(status('--root', project(), '--state', 'elsewhere').status, 1);
+});
+
+test('sub-flows split off with parent_flow count for their goal', () => {
+  const root = mkdtempSync(join(tmpdir(), 'goal-status-'));
+  spawnSync('git', ['init', '-q', root]);
+  mkdirSync(join(root, 'web'));
+  writeFileSync(join(root, 'web/app.js'), 'export {};\n');
+  const hash = spawnSync('git', ['-C', root, 'hash-object', '--', 'web/app.js'], { encoding: 'utf8' }).stdout.trim();
+  const state = join(root, '.claude/blueprint');
+  mkdirSync(join(state, 'goals'), { recursive: true });
+  writeFileSync(join(state, 'goals/list.json'), JSON.stringify(list({ goals: [goal({ id: 'kayit', flows: ['kayit'], status: 'var' })] })));
+  const sub = (slug, run, parent = 'kayit') => {
+    mkdirSync(join(state, 'flows', slug), { recursive: true });
+    writeFileSync(join(state, 'flows', slug, '2026-12-22-a1b2c3d4.json'), JSON.stringify({ ...run, flow: slug, ...(parent && { parent_flow: parent }) }));
+  };
+  sub('kayit-1', tested([pass], { file_hashes: { 'web/app.js': hash } }));
+  sub('kayit-2', tested([pass], { file_hashes: { 'web/app.js': hash } }));
+  sub('baska', flowRun({ findings: [finding()] }), null);
+  let r = status('--root', root, '--state', '.claude/blueprint');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^kayit · geçti · alt akışlar: kayit-1, kayit-2$/m);
+  sub('kayit-2', flowRun({ findings: [finding()] }));
+  r = status('--root', root, '--state', '.claude/blueprint');
+  assert.match(r.stdout, /^kayit · hatalı · alt akışlar: kayit-1, kayit-2$/m);
 });

@@ -153,7 +153,7 @@ test('the goals command lists, hands off in new chats and records its run', () =
   const read = file => readFileSync(join(root, file), 'utf8');
   const goals = read('commands/goals.md');
   for (const term of ['record-goals', 'goal-scan.mjs', 'goal-status.mjs', 'mcp__ccd_session__start_session', 'akış=', '/blueprint:flow-review',
-    'test', '/blueprint:feature', 'Evet, yeni sohbetlerde başlat', 'Koddan çıkar', 'Doküman var', 'list.json', 'goals.jsonl']) {
+    'test', '/blueprint:feature', 'Evet, yeni sohbetlerde başlat', 'alt akışlar', 'Koddan çıkar', 'Doküman var', 'list.json', 'goals.jsonl']) {
     assert.ok(goals.includes(term), term);
   }
   assert.doesNotMatch(goals, /metrics\.jsonl|ideas\.jsonl|flows\.jsonl/);
