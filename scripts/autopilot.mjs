@@ -23,6 +23,8 @@ import {
 const SCRIPT = fileURLToPath(import.meta.url);
 const MEASURE = join(dirname(SCRIPT), 'measure.mjs');
 const MAX_FAILURES = 3;
+// Failures this quick with no result.json look like a limit message the detector could not read.
+const FAST_MS = 5 * 60000;
 const LIMIT_MARGIN_MS = 2 * 60000;
 const ACTIVE = ['running', 'waiting_limit'];
 const OPEN = ['queued', ...ACTIVE];
@@ -124,7 +126,7 @@ function readResult(worktree, job) {
   } catch { return null; }
 }
 
-function finish(ctx, job, result, why) {
+function finish(ctx, job, result, why, fast = false) {
   const { root, worktree, night, state, store } = ctx;
   let status = 'failed';
   let reason = why;
@@ -157,6 +159,7 @@ function finish(ctx, job, result, why) {
   else delete job.reason;
   job.finished_at = iso();
   state.consecutive_failures = status === 'stopped' || status === 'failed' ? state.consecutive_failures + 1 : 0;
+  ctx.fastFails = !result && status === 'failed' && fast ? [...ctx.fastFails, job] : [];
   ctx.save();
   store.log(job.id, reason ? `${status} ${reason}` : status);
   say(`${job.title}: ${LABELS[status]}${reason ? ` — ${reason}` : ''}`);
@@ -179,12 +182,14 @@ async function runJob(ctx, job) {
   Object.assign(job, { model: FEATURE.model, effort: FEATURE.effort });
   job.started_at ??= iso();
   let how = job.session_id ? (job.status === 'waiting_limit' ? 'limit' : 'continue') : 'fresh';
+  let fast = true;
   for (;;) {
     const resume = how === 'fresh' ? null : job.session_id;
     const prompt = how === 'fresh' ? job.request : how === 'limit' ? LIMIT_PROMPT : CONTINUE_PROMPT;
     ctx.save();
     store.log(job.id, resume ? `sürdürülüyor ${resume}` : 'başladı');
     say(`${job.title}: ${resume ? 'sürdürülüyor' : 'başladı'} (${job.branch})`);
+    const began = Date.now();
     const res = await claude(ctx, prompt, FEATURE, resume, id => {
       Object.assign(job, { session_id: id, status: 'running' });
       ctx.save();
@@ -195,10 +200,11 @@ async function runJob(ctx, job) {
       ctx.save();
       return { limit: res.limit };
     }
+    if (Date.now() - began >= FAST_MS) fast = false;
     const result = readResult(worktree, job);
     if (result) return finish(ctx, job, result);
     const why = res.idle ? `${Math.round(IDLE_MS / 60000)} dk sessiz kaldı, durduruldu` : res.code === 0 ? 'sonuç yok' : `çöktü (çıkış ${res.code})${lastLine(res.stderr) ? `: ${lastLine(res.stderr).slice(0, 160)}` : ''}`;
-    if (job.attempts >= 1) return finish(ctx, job, null, why);
+    if (job.attempts >= 1) return finish(ctx, job, null, why, fast);
     job.attempts += 1;
     // A failed --resume (e.g. session not found) is retried once in a fresh session with the same request.
     if (resume) {
@@ -251,6 +257,21 @@ function keepGoalsLeftovers(ctx) {
   store.log('-', `goals: kalan değişiklikler ${side} dalına kaydedildi`);
 }
 
+// Three quick failures in a row with no result: wait as for an unread limit and requeue them, once per job.
+async function probableLimit(ctx) {
+  const last = ctx.fastFails.slice(-MAX_FAILURES);
+  if (last.length < MAX_FAILURES || last.some(j => j.limit_requeued)) return false;
+  ctx.store.log('-', `olası limit: ${backoffMinutes(ctx.unreadWaits)} dk bekleniyor`);
+  for (const j of last) {
+    Object.assign(j, { status: 'queued', attempts: 0, limit_requeued: true });
+    for (const k of ['session_id', 'reason', 'started_at', 'finished_at']) delete j[k];
+  }
+  ctx.state.consecutive_failures = 0;
+  ctx.fastFails = [];
+  await waitLimit(ctx, '-', null);
+  return true;
+}
+
 async function loop(ctx) {
   for (;;) {
     const { state } = ctx;
@@ -265,6 +286,7 @@ async function loop(ctx) {
       continue;
     }
     if (state.consecutive_failures >= MAX_FAILURES) {
+      if (await probableLimit(ctx)) continue;
       ctx.store.log('-', 'üst üste 3 hata; durdu');
       throw new Exit(3, `Üst üste ${MAX_FAILURES} iş durdu ya da hata verdi; Autopilot durdu. Rapor: ${join(ctx.store.dir, 'report.md')}`);
     }
@@ -326,7 +348,7 @@ export async function main(argv) {
   }
   const store = openStore(root);
   const release = takeLock(store);
-  const ctx = { root, store, state: null, unreadWaits: 0, extraAllowed: store.allowedTools() };
+  const ctx = { root, store, state: null, unreadWaits: 0, fastFails: [], extraAllowed: store.allowedTools() };
   ctx.save = () => store.write(ctx.state);
   let stopping = false;
   const stop = (signal, code) => () => {

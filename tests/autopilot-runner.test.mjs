@@ -389,3 +389,25 @@ test('a silent claude call is killed by the watchdog and counts as a crash', () 
   assert.match(jobs()[0].reason, /sessiz kaldı/);
   assert.equal(jobs()[1].status, 'done');
 });
+
+test('three fast failures without a result are treated as a probable limit once', () => {
+  setup(3);
+  const r = run('crash,crash,crash,crash,crash,crash,ok,ok,ok,goals');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(state().limit_waits.length, 1);
+  assert.equal(state().limit_waits[0].minutes, 30);
+  assert.deepEqual(jobs().map(j => [j.status, j.attempts, j.limit_requeued]), [
+    ['done', 0, true], ['done', 0, true], ['done', 0, true],
+  ]);
+  assert.equal(mergesOnNight(), 3);
+  assert.match(readFileSync(join(userState, 'autopilot', 'runner.log'), 'utf8'), /olası limit: 30 dk bekleniyor/);
+});
+
+test('a second round of fast failures stops the runner', () => {
+  setup(3);
+  const r = run(Array(12).fill('crash').join(','));
+  assert.equal(r.status, 3, r.stdout + r.stderr);
+  assert.equal(calls().length, 12);
+  assert.equal(state().limit_waits.length, 1);
+  assert.deepEqual(jobs().map(j => j.status), ['failed', 'failed', 'failed']);
+});

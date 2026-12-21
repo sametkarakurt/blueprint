@@ -75,6 +75,7 @@ export function validateAutopilotState(state) {
     const strings = ['model', 'effort', 'branch', 'reason', 'started_at', 'finished_at'];
     if (strings.some(k => j[k] !== undefined && typeof j[k] !== 'string') ||
       (j.assumptions !== undefined && !(Number.isSafeInteger(j.assumptions) && j.assumptions >= 0)) ||
+      (j.limit_requeued !== undefined && typeof j.limit_requeued !== 'boolean') ||
       ['unverified', 'failed'].some(k => j[k] !== undefined && !(Array.isArray(j[k]) && j[k].every(u => typeof u === 'string')))) {
       throw new Error(`Invalid optional fields on job ${j.id}.`);
     }
