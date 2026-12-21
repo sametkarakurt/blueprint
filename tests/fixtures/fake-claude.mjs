@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 // Fake `claude -p` for Autopilot tests. Appends its arguments to FAKE_MARKER (one line per call).
-// FAKE_MODE is a comma list, one mode per call: ok | stopped | risky | limit | crash | dirty | goals | hang.
+// FAKE_MODE is a comma list, one mode per call:
+//   ok | stopped | risky | limit | limit-past | crash | dirty | goals | goals-dirty | hang.
+// limit-past reports a reset time an hour ago; goals-dirty also adds goal yeni-is and leaves an
+// uncommitted src/goals-artigi.txt behind.
 // The call counter lives in FAKE_MARKER.n; FAKE_MARKER.sessions maps session ids to slugs so a
 // resumed call (whose prompt carries no slug) still knows its job.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -63,19 +66,28 @@ switch (mode) {
     finish('durdu');
     process.exit(0);
   case 'limit':
+  case 'limit-past':
     init();
-    finish(`Claude AI usage limit reached|${Math.floor(Date.now() / 1000) + 1}`, true);
+    finish(`Claude AI usage limit reached|${Math.floor(Date.now() / 1000) + (mode === 'limit' ? 1 : -3600)}`, true);
     process.exit(1);
   case 'dirty':
     init();
     write(join(cwd, 'src', `${slug}-yarim.txt`), 'yarım\n');
     process.exit(1);
-  case 'goals': {
+  case 'goals':
+  case 'goals-dirty': {
     init();
     const path = join(cwd, '.claude', 'blueprint', 'goals', 'list.json');
     const list = JSON.parse(readFileSync(path, 'utf8'));
     const goal = list.goals.find(g => g.status === 'yok');
     if (goal) goal.status = 'var';
+    if (mode === 'goals-dirty') {
+      if (!list.goals.some(g => g.id === 'yeni-is')) {
+        list.goals.push({ id: 'yeni-is', title: 'Yeni iş', source: 'kod', evidence: 'src/yeni-is.tsx:1', priority: 2,
+          status: 'yok', flows: [], skipped: [] });
+      }
+      write(join(cwd, 'src', 'goals-artigi.txt'), 'artık\n');
+    }
     writeFileSync(path, JSON.stringify(list, null, 2));
     finish('güncellendi');
     process.exit(0);

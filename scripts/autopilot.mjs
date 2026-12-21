@@ -88,7 +88,9 @@ async function claude(ctx, prompt, settings, resume, onSession = () => {}) {
 
 async function waitLimit(ctx, slug, resetAt) {
   const now = Date.now();
-  const ms = resetAt ? Math.max(0, resetAt.getTime() + LIMIT_MARGIN_MS - now) : backoffMinutes(ctx.unreadWaits++) * 60000;
+  // A reset time already past (stale epoch, clock skew) counts as unreadable: back off instead of spinning.
+  const read = resetAt ? resetAt.getTime() + LIMIT_MARGIN_MS - now : 0;
+  const ms = read > 0 ? read : backoffMinutes(ctx.unreadWaits++) * 60000;
   const until = iso(now + ms);
   ctx.state.limit_waits.push({ at: iso(now), until, minutes: Math.round(ms / 60000) });
   ctx.save();
@@ -192,6 +194,7 @@ async function refreshGoals(ctx) {
     if (res.code !== 0) store.log('-', `goals güncellemesi başarısız (çıkış ${res.code})`);
     break;
   }
+  keepGoalsLeftovers(ctx);
   syncOut(root, worktree, { goals: true });
   let built;
   try { built = freshQueue(worktree, store.log); }
@@ -202,6 +205,21 @@ async function refreshGoals(ctx) {
   ctx.save();
   store.log('-', `yeni iş ${fresh.filter(j => j.status === 'queued').length}`);
   return fresh.some(j => j.status === 'queued');
+}
+
+// Goals should only touch Blueprint state. Anything else it leaves goes to a side branch that is never
+// merged, so the next job branch (and through it the night branch) does not carry it.
+function keepGoalsLeftovers(ctx) {
+  const { worktree, night, store } = ctx;
+  if (!isDirty(worktree)) return;
+  const base = night.replace(/^blueprint\/autopilot-/, 'blueprint/autopilot-goals-');
+  let side = base;
+  for (let n = 2; git(worktree, ['rev-parse', '--verify', '--quiet', `refs/heads/${side}`]).ok; n++) side = `${base}-${n}`;
+  const made = git(worktree, ['switch', '-c', side]);
+  if (!made.ok) throw new Error(`git switch -c ${side}: ${lastLine(made.err)}`);
+  saveWip(worktree, 'goals');
+  switchTo(worktree, night);
+  store.log('-', `goals: kalan değişiklikler ${side} dalına kaydedildi`);
 }
 
 async function loop(ctx) {
@@ -244,9 +262,9 @@ function caffeinated(argv) {
     const child = spawn('caffeinate', ['-i', process.execPath, SCRIPT, ...argv], {
       stdio: 'inherit', env: { ...process.env, BLUEPRINT_AUTOPILOT_CAFFEINATED: '1' },
     });
-    const ignore = () => {}; // Ctrl-C reaches the whole process group; the inner runner handles it.
     const forward = signal => () => child.kill(signal);
-    const handlers = [['SIGINT', ignore], ['SIGTERM', forward('SIGTERM')], ['SIGHUP', forward('SIGHUP')]];
+    // caffeinate passes signals on to the inner runner, whose handler runs once even if Ctrl-C arrives twice.
+    const handlers = [['SIGINT', forward('SIGINT')], ['SIGTERM', forward('SIGTERM')], ['SIGHUP', forward('SIGHUP')]];
     for (const [s, h] of handlers) process.on(s, h);
     child.on('error', () => {
       for (const [s, h] of handlers) process.off(s, h);
@@ -281,7 +299,10 @@ export async function main(argv) {
   const release = takeLock(store);
   const ctx = { root, store, state: null, unreadWaits: 0, extraAllowed: store.allowedTools() };
   ctx.save = () => store.write(ctx.state);
+  let stopping = false;
   const stop = (signal, code) => () => {
+    if (stopping) return;
+    stopping = true;
     if (current) current.kill('SIGTERM');
     try {
       if (ctx.state) ctx.save();

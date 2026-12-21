@@ -168,6 +168,53 @@ test('leftover changes from a failed job become a wip commit and the run goes on
   assert.match(lastCommitOn('blueprint/sifre-sifirlama'), /^wip: autopilot sifre-sifirlama/);
   assert.equal(jobs()[0].status, 'failed');
   assert.equal(jobs()[1].status, 'done');
+  // The one retry resumes the same session with the continue prompt.
+  assert.doesNotMatch(calls()[0], /--resume/);
+  assert.match(calls()[1], /^-p Önceki deneme yarıda kaldı\. Aynı Blueprint işine kaldığın yerden, otomatik modda devam et\. --resume sess-/);
+});
+
+test('a failed --resume falls back to one fresh session with the same request', () => {
+  const r = run('limit,crash,ok,ok,goals');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(calls()[1], /--resume sess-/);
+  assert.doesNotMatch(calls()[2], /--resume/);
+  assert.match(calls()[2], /^-p \/blueprint:feature Şifre sıfırlama .*slug=sifre-sifirlama mod=otomatik /);
+  assert.equal(jobs()[0].status, 'done');
+  assert.equal(jobs()[0].attempts, 1);
+});
+
+test('the fresh fallback uses up the retry budget', () => {
+  const r = run('limit,crash,crash,ok,goals');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(calls().length, 5);
+  assert.doesNotMatch(calls()[2], /--resume/);
+  assert.equal(jobs()[0].status, 'failed');
+  assert.equal(jobs()[0].attempts, 1);
+  assert.equal(jobs()[1].status, 'done');
+});
+
+test('a reset time already in the past backs off instead of spinning', () => {
+  const r = run('limit-past,ok,ok,goals');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(state().limit_waits.length, 1);
+  assert.equal(state().limit_waits[0].minutes, 30);
+  assert.equal(jobs()[0].status, 'done');
+  assert.equal(calls().length, 4);
+});
+
+test('leftovers of a Goals refresh go to a side branch, not the night branch', () => {
+  const r = run('ok,ok,goals-dirty,ok,goals');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(jobs().map(j => [j.id, j.status]), [['sifre-sifirlama', 'done'], ['favoriler', 'done'], ['yeni-is', 'done']]);
+  const night = state().night_branch;
+  const side = night.replace('blueprint/autopilot-', 'blueprint/autopilot-goals-');
+  const files = branch => git(root, 'ls-tree', '-r', '--name-only', branch).split('\n');
+  assert.ok(!files(night).includes('src/goals-artigi.txt'));
+  assert.ok(files(side).includes('src/goals-artigi.txt'));
+  assert.ok(!files('blueprint/yeni-is').includes('src/goals-artigi.txt'));
+  assert.ok(files(night).includes('src/yeni-is.txt'));
+  assert.match(lastCommitOn(side), /^wip: autopilot goals/);
+  assert.match(readFileSync(join(userState, 'autopilot', 'runner.log'), 'utf8'), new RegExp(`goals: kalan değişiklikler ${side} dalına kaydedildi`));
 });
 
 test('three failures in a row stop the runner', () => {
