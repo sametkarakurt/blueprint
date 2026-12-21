@@ -138,3 +138,13 @@ test('both hosts share one policy and Claude commands set native per-turn defaul
   for (const tool of ['Bash', 'Edit', 'Write', 'NotebookEdit']) assert.ok(denied.split(/,\s*/).includes(tool), tool);
   for (const agent of mdIn('agents')) assert.doesNotMatch(read(agent), /run-codex|Codex first/);
 });
+
+test('flow review has a scenario test mode and the walker compares expected results', () => {
+  const read = file => readFileSync(join(root, file), 'utf8');
+  const flow = read('commands/flow-review.md');
+  for (const term of ['test', 'scenario.json', 'akış=', 'irreversible', 'never', 'file_hashes', 'scenario_results', 'parent_flow',
+    'Sonnet', 'Yerel veritabanında test kaydı kalacak.', '[akış=<slug>] [gez] [test] [tam]']) assert.ok(flow.includes(term), term);
+  const walker = read('agents/flow-walker.md');
+  for (const term of ['geçti | kaldı', 'atlandı', '12 lines', 'uyumlu | farklı', '10 lines']) assert.ok(walker.includes(term), term);
+  assert.match(walker, /`never` steps are never pressed/i);
+});

@@ -117,6 +117,13 @@ test('literal Claude-style commands have a Codex routing fallback before project
   }
 });
 
+test('Codex flow review has the same scenario test mode', () => {
+  const skill = read(`${pluginRoot}/skills/flow-review/SKILL.md`);
+  for (const term of ['test', 'scenario.json', 'akış=', 'irreversible', 'never', 'file_hashes', 'scenario_results', 'parent_flow',
+    'Terra', 'Yerel veritabanında test kaydı kalacak.', 'geçti | kaldı', '12 lines']) assert.ok(skill.includes(term), term);
+  assert.match(skill, /`never` steps are never pressed/i);
+});
+
 test('discover stays read-only, cached and measured apart from features', () => {
   const skill = read(`${pluginRoot}/skills/discover/SKILL.md`);
   for (const term of ['claim discover', 'record-ideas', 'ideas/market.md', 'ideas.jsonl', '90', 'blueprint:feature']) {
