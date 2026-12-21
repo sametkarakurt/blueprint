@@ -70,8 +70,9 @@ export function flowStatus(runs, currentHashes) {
 
 // The worst sub-flow decides the goal.
 export function goalStatus(goal, flowResults) {
-  const found = flowResults.map(r => (r?.status ? r : { status: goal.status, skipped: [], stale: false }));
-  if (!found.length) return { status: goal.status, skipped: [], stale: false };
+  const stored = { status: goal.status, skipped: goal.status === 'geçti' ? goal.skipped : [], stale: false };
+  const found = flowResults.map(r => (r?.status ? r : stored));
+  if (!found.length) return { ...stored };
   const status = statuses[Math.min(...found.map(r => statuses.indexOf(r.status)))];
-  return { status, skipped: found.flatMap(r => r.skipped), stale: found.some(r => r.stale) };
+  return { status, skipped: [...new Set(found.flatMap(r => r.skipped))], stale: found.some(r => r.stale) };
 }

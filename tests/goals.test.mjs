@@ -66,6 +66,12 @@ test('the worst sub-flow wins and skipped steps merge', () => {
   assert.equal(goalStatus(goal(), [{ status: 'geçti', skipped: [], stale: false }, { status: 'hatalı', skipped: [], stale: false }]).status, 'hatalı');
 });
 
+test('a stored pass keeps its skipped steps when no run is found', () => {
+  assert.deepEqual(goalStatus(goal({ status: 'geçti', skipped: ['Ödeme'] }), [null]), { status: 'geçti', skipped: ['Ödeme'], stale: false });
+  assert.deepEqual(goalStatus(goal({ status: 'geçti', skipped: ['Ödeme'], flows: [] }), []).skipped, ['Ödeme']);
+  assert.deepEqual(goalStatus(goal({ status: 'geçti', skipped: ['Ödeme'], flows: ['a', 'b'] }), [null, null]).skipped, ['Ödeme']);
+});
+
 test('no runs fall back to the stored status', () => {
   assert.equal(goalStatus(goal({ status: 'yarım' }), [null]).status, 'yarım');
   assert.equal(goalStatus(goal({ status: 'yok', flows: [] }), []).status, 'yok');
