@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { validateFlowRun } from '../plugins/blueprint/scripts/lib/flows.mjs';
+import { validateFlowRun, validateScenario } from '../plugins/blueprint/scripts/lib/flows.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (path) => readFileSync(join(root, path), 'utf8');
@@ -49,7 +49,8 @@ test('only the active Codex session can write code through Blueprint', () => {
 });
 
 test('workflow templates include the work card gate and Codex result schema', () => {
-  for (const path of ['profile.md', 'design-notes.md', 'card.md', 'result.example.json', 'ideas-run.example.json', 'flow-run.example.json']) {
+  for (const path of ['profile.md', 'design-notes.md', 'card.md', 'result.example.json', 'ideas-run.example.json', 'flow-run.example.json',
+    'flow-scenario.example.json']) {
     assert.ok(existsSync(join(root, pluginRoot, 'templates', path)), `templates/${path} missing`);
   }
   assert.match(read(`${pluginRoot}/templates/card.md`).trim().split('\n').at(-1), /^AÇIK SORU: /);
@@ -137,4 +138,5 @@ test('flow review stays read-only, mapped first and measured apart', () => {
   assert.deepEqual(Object.keys(example).sort(),
     ['agent_attempts', 'date', 'findings', 'flow', 'incremental', 'input', 'run', 'screens', 'walked']);
   assert.doesNotThrow(() => validateFlowRun(example, example.flow, example.run));
+  assert.doesNotThrow(() => validateScenario(json(`${pluginRoot}/templates/flow-scenario.example.json`), example.flow));
 });
