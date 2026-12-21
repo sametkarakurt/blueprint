@@ -4,6 +4,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateFlowRun, validateScenario } from '../plugins/blueprint/scripts/lib/flows.mjs';
+import { validateGoalList, validateGoalsRun } from '../plugins/blueprint/scripts/lib/goals.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (path) => readFileSync(join(root, path), 'utf8');
@@ -50,7 +51,7 @@ test('only the active Codex session can write code through Blueprint', () => {
 
 test('workflow templates include the work card gate and Codex result schema', () => {
   for (const path of ['profile.md', 'design-notes.md', 'card.md', 'result.example.json', 'ideas-run.example.json', 'flow-run.example.json',
-    'flow-scenario.example.json']) {
+    'flow-scenario.example.json', 'goals-list.example.json', 'goals-run.example.json']) {
     assert.ok(existsSync(join(root, pluginRoot, 'templates', path)), `templates/${path} missing`);
   }
   assert.match(read(`${pluginRoot}/templates/card.md`).trim().split('\n').at(-1), /^AÇIK SORU: /);
@@ -63,6 +64,9 @@ test('workflow templates include the work card gate and Codex result schema', ()
     assert.deepEqual(Object.keys(result[key]).sort(), ['backend', 'frontend']);
   }
   assert.deepEqual(Object.values(result.writers), ['codex', 'codex']);
+  assert.doesNotThrow(() => validateGoalList(json(`${pluginRoot}/templates/goals-list.example.json`)));
+  const goalsRun = json(`${pluginRoot}/templates/goals-run.example.json`);
+  assert.doesNotThrow(() => validateGoalsRun(goalsRun, goalsRun.run));
 });
 
 test('all entry points share portable delegation, discovery and verification rules', () => {
