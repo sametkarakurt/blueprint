@@ -39,8 +39,18 @@ export function ensureWorktree(root, base, date) {
   const night = `blueprint/autopilot-${date}`;
   if (!branchExists(real, night)) run(real, ['branch', night, base]);
   run(real, ['worktree', 'prune']);
-  if (existsSync(worktree)) run(worktree, ['switch', night]);
-  else run(real, ['worktree', 'add', worktree, night]);
+  if (existsSync(worktree)) {
+    // Never run git in a directory that is not this repo's own worktree: git would walk up to a parent repo.
+    const listed = run(real, ['worktree', 'list', '--porcelain']).stdout.split('\n')
+      .filter(l => l.startsWith('worktree ')).map(l => l.slice(9));
+    const wanted = realpathSync(worktree);
+    const known = listed.some(p => { try { return realpathSync(p) === wanted; } catch { return false; } });
+    const top = known ? run(worktree, ['rev-parse', '--show-toplevel'], { allowFail: true }).stdout.trim() : '';
+    if (!known || !top || realpathSync(top) !== wanted) {
+      throw new Error(`${worktree} exists but is not a git worktree of this repository. Move or remove it.`);
+    }
+    run(worktree, ['switch', night]);
+  } else run(real, ['worktree', 'add', worktree, night]);
   return { worktree, night };
 }
 
@@ -52,14 +62,18 @@ export function startJob(worktree, night, slug) {
   return branch;
 }
 
+// Copied Blueprint state is never job work, so it does not count as dirty or get committed.
+const NOT_STATE = ['--', '.', ':(exclude).claude/blueprint'];
+
 export function isDirty(worktree) {
-  return run(worktree, ['status', '--porcelain']).stdout.trim().length > 0;
+  return run(worktree, ['status', '--porcelain', ...NOT_STATE]).stdout.trim().length > 0;
 }
 
 export function saveWip(worktree, slug) {
   if (!isDirty(worktree)) return false;
-  run(worktree, ['add', '-A']);
-  run(worktree, ['commit', '-q', '-m', `wip: autopilot ${slug}`]);
+  run(worktree, ['add', '-A', ...NOT_STATE]);
+  // --no-verify: a salvage commit on a job branch that never reaches the night branch; an unattended hook failure must not crash the runner.
+  run(worktree, ['commit', '-q', '--no-verify', '-m', `wip: autopilot ${slug}`]);
   return true;
 }
 
@@ -147,9 +161,9 @@ export function syncIn(root, worktree) {
   if (from) {
     for (const name of ['profile.md', 'design-notes.md', 'goals', 'flows']) copyPath(join(from, name), join(to, name));
   }
-  // Lines already in the worktree journals are not new for the user's copy.
-  const counters = readCounters(root);
-  for (const name of JOURNALS) counters[name] = lineCount(join(to, name));
+    const counters = readCounters(root);
+  // Keep an existing counter: lines written by an earlier job whose syncOut never ran must still go out.
+  for (const name of JOURNALS) if (!Number.isSafeInteger(counters[name])) counters[name] = lineCount(join(to, name));
   writeCounters(root, counters);
 }
 

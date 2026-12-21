@@ -162,3 +162,62 @@ test('syncIn copies profile, notes, goals and flows; syncOut brings back the fea
   // missing sources are skipped silently
   syncOut(root, worktree, { slug: 'no-such-job' });
 });
+
+const setup = () => {
+  const root = repo();
+  const { worktree } = ensureWorktree(root, 'main', DATE);
+  return { root, worktree, bp: join(root, '.claude/blueprint'), wbp: join(worktree, '.claude/blueprint') };
+};
+
+test('lines written before a skipped syncOut still arrive exactly once', () => {
+  const { root, worktree, bp, wbp } = setup();
+  syncIn(root, worktree);
+  write(join(wbp, 'metrics.jsonl'), '{"n":1}\n{"n":2}\n');
+  syncIn(root, worktree);
+  syncOut(root, worktree, {});
+  syncOut(root, worktree, {});
+  assert.deepEqual(lines(join(bp, 'metrics.jsonl')), ['{"n":1}', '{"n":2}']);
+});
+
+test('a counter larger than the worktree journal neither throws nor duplicates', () => {
+  const { root, worktree, bp, wbp } = setup();
+  write(join(bp, 'autopilot/sync.json'), '{"metrics.jsonl":9}\n');
+  write(join(wbp, 'metrics.jsonl'), '{"n":1}\n');
+  syncOut(root, worktree, {});
+  syncOut(root, worktree, {});
+  assert.deepEqual(lines(join(bp, 'metrics.jsonl')), ['{"n":1}']);
+});
+
+test('a worktree journal without a trailing newline and goals.jsonl are synced', () => {
+  const { root, worktree, bp, wbp } = setup();
+  write(join(bp, 'goals.jsonl'), '{"g":0}');
+  syncIn(root, worktree);
+  write(join(wbp, 'goals.jsonl'), '{"g":1}');
+  syncOut(root, worktree, {});
+  assert.deepEqual(lines(join(bp, 'goals.jsonl')), ['{"g":0}', '{"g":1}']);
+  write(join(wbp, 'metrics.jsonl'), '{"n":1}\n{"n":2}');
+  syncOut(root, worktree, {});
+  assert.deepEqual(lines(join(bp, 'metrics.jsonl')), ['{"n":1}', '{"n":2}']);
+});
+
+test('a sibling directory that is not a worktree is refused', () => {
+  const root = repo();
+  const dir = join(dirname(root), `${basename(root)}-autopilot`);
+  mkdirSync(dir);
+  assert.throws(() => ensureWorktree(root, 'main', DATE), /not a git worktree/);
+  assert.equal(git(root, 'branch', '--show-current'), 'main');
+});
+
+test('saveWip commits job files but not copied blueprint state', () => {
+  const root = repo();
+  git(root, 'rm', '-q', '--cached', '.gitignore');
+  write(join(root, '.gitignore'), 'node_modules/\n');
+  git(root, 'add', '.'); git(root, 'commit', '-q', '-m', 'no ignore');
+  const { worktree, night } = ensureWorktree(root, 'main', DATE);
+  const branch = startJob(worktree, night, 'job-s');
+  write(join(worktree, '.claude/blueprint/profile.md'), 'p\n');
+  assert.equal(saveWip(worktree, 'job-s'), false);
+  write(join(worktree, 'work.txt'), 'w\n');
+  assert.equal(saveWip(worktree, 'job-s'), true);
+  assert.deepEqual(git(worktree, 'show', '--name-only', '--format=', branch).split('\n'), ['work.txt']);
+});
