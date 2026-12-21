@@ -8,13 +8,15 @@ const isObject = o => o && typeof o === 'object' && !Array.isArray(o);
 const text = s => typeof s === 'string' && s.trim() !== '';
 
 // Checked in this order; the first match names the hold reason.
+// Keywords match at the start of a word only (prefixes allowed), so "controllers" and "author" do not hit.
+const wordStart = alts => new RegExp(`(?<![\\p{L}\\p{N}])(?:${alts})`, 'iu');
 const riskCategories = [
-  ['ödeme', /ödeme|payment|checkout|stripe|iyzico|billing|fatura|abonelik|subscription/i],
-  ['migration', /migration|migrat|drop table|veri sil|delete data/i],
-  ['yetki', /yetki|izin|permission|role|rol |admin|auth/i],
-  ['kişisel veri', /kişisel veri|kvkk|gdpr|pii|tc kimlik/i],
-  ['kırıcı değişiklik', /breaking|kırıcı/i],
-  ['dış servis', /sms|e-posta gönder|send email|webhook/i],
+  ['ödeme', wordStart('[öo]deme|payment|checkout|stripe|iyzico|billing|fatura|abonelik|subscription')],
+  ['migration', wordStart('migration|migrat|drop table|veri sil|delete data')],
+  ['yetki', wordStart('yetki|izin|permission|rol(?:e|ler|ü|\\s|$)|admin|auth(?!or)')],
+  ['kişisel veri', wordStart('kişisel veri|kvkk|gdpr|pii|tc kimlik')],
+  ['kırıcı değişiklik', wordStart('breaking|kırıcı')],
+  ['dış servis', wordStart('sms|e-posta gönder|send email|webhook')],
 ];
 const riskPathPatterns = [/migrat/i, /(^|\/)(auth|permissions?|roles?|acl)[/.\-_]/i, /(pay|billing|stripe|checkout)/i, /(^|\/)\.env/];
 
@@ -70,6 +72,12 @@ export function validateAutopilotState(state) {
       throw new Error(`Job ${j.id} is ${j.status} and needs a session_id.`);
     }
     if (j.status === 'held' && !text(j.reason)) throw new Error(`Held job ${j.id} needs a reason.`);
+    const strings = ['model', 'effort', 'branch', 'reason', 'started_at', 'finished_at'];
+    if (strings.some(k => j[k] !== undefined && typeof j[k] !== 'string') ||
+      (j.assumptions !== undefined && !(Number.isSafeInteger(j.assumptions) && j.assumptions >= 0)) ||
+      (j.unverified !== undefined && !(Array.isArray(j.unverified) && j.unverified.every(u => typeof u === 'string')))) {
+      throw new Error(`Invalid optional fields on job ${j.id}.`);
+    }
     ids.add(j.id);
   }
 }

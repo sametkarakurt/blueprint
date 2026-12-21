@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { buildQueue, jobStatuses, renderReport, riskReason, riskyPaths, validateAutopilotState }
   from '../plugins/blueprint/scripts/lib/autopilot.mjs';
-import { validateGoalList } from '../plugins/blueprint/scripts/lib/goals.mjs';
 
 const H = 'a'.repeat(40);
 const g = (id, status, priority, title = 'Şifre sıfırlama', evidence = 'src/Login.tsx:31') =>
@@ -62,8 +61,13 @@ test('riskyPaths flags migrations, auth, payment and env files', () => {
     ['db/migrations/001.sql', 'src/auth/login.ts', 'src/Checkout.tsx', '.env.local']);
 });
 
-test('the example list stays valid for validateGoalList', () => {
-  assert.doesNotThrow(() => validateGoalList(list([g('a', 'yok', 1)])));
+test('keywords match at word starts only', () => {
+  const held = (title, evidence = 'src/a.ts:1', f = {}) => buildQueue(list([g('x', 'yok', 1, title, evidence)]), f);
+  assert.equal(held('Öğün listesi', 'src/controllers/meal.ts:3').queue.length, 1);
+  assert.equal(held('Yazar (author) sayfası').queue.length, 1);
+  assert.equal(held('Kullanıcı rolleri').held[0].reason, 'yetki');
+  assert.equal(held('Kimlik doğrulama (authentication)').held[0].reason, 'yetki');
+  assert.equal(buildQueue(list([g('x', 'yarım', 1, 'Öğün adımı')]), { x: ['flows/odeme-adimi/2026-12-22-0a1b2c3d.json'] }).held[0].reason, 'ödeme');
 });
 
 test('state validation rejects unknown statuses and a running job without a session', () => {
@@ -72,6 +76,9 @@ test('state validation rejects unknown statuses and a running job without a sess
   assert.throws(() => validateAutopilotState(state([job('a', 'waiting_limit')])));
   assert.throws(() => validateAutopilotState(state([job('a', 'held')])));
   assert.throws(() => validateAutopilotState(state([job('Bad Id', 'queued')])));
+  assert.throws(() => validateAutopilotState(state([job('a', 'done', { unverified: 'x' })])));
+  assert.throws(() => validateAutopilotState(state([job('a', 'done', { assumptions: -1 })])));
+  assert.throws(() => validateAutopilotState(state([job('a', 'done', { model: 3 })])));
   assert.doesNotThrow(() => validateAutopilotState(state([job('a', 'running', { session_id: 's1' })])));
   assert.doesNotThrow(() => validateAutopilotState(readExample()));
 });
