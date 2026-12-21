@@ -68,3 +68,18 @@ test('unsupported files are skipped and the CLI caps output at 80 lines', () => 
   assert.ok(out.includes('+10 daha'));
   assert.equal(run('--root', dir).status, 1);
 });
+
+test('a splat route matches every deeper link', () => {
+  assert.deepEqual(of(scanProject(fx, ['src/splat.tsx']).items, 'kırık-link'), []);
+});
+
+test('relative child routes skip the broken link check instead of guessing', () => {
+  const result = scanProject(fx, ['src/nested.tsx']);
+  assert.deepEqual(of(result.items, 'kırık-link'), []);
+  assert.ok(result.notes.includes('göreli route bulundu, kırık link kontrolü atlandı'));
+});
+
+test('a fetch method on a later line is read and unknown options match any method', () => {
+  const { items } = scanProject(fx, ['src/multiline.ts'], { server: ['server/app.mjs'] });
+  assert.deepEqual(of(items, 'eksik-uç').map(i => `${i.line}:${i.value}`), ['1:POST /api/meals']);
+});

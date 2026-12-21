@@ -9,6 +9,7 @@ const LIMIT = 80;
 const q = '["\'`]';
 const path = '(\\/[^"\'`\\s]*)';
 const routePatterns = [new RegExp(`<Route\\b[^>]*\\bpath=${q}${path}${q}`, 'g'), new RegExp(`\\bpath:\\s*${q}${path}${q}`, 'g')];
+const relativeRoutes = [/<Route\b[^>]*\bpath=["'](?!\/)[^"']+["']/g, /\bpath:\s*["'](?!\/)[^"']+["']/g];
 const linkPatterns = [
   new RegExp(`\\b(?:to|href)=\\{?\\s*${q}${path}${q}`, 'g'),
   new RegExp(`\\b(?:navigate|router\\.(?:push|replace))\\(\\s*${q}${path}${q}`, 'g'),
@@ -19,7 +20,11 @@ const emptyHandlers = [
   /addEventListener\(\s*['"]\w+['"]\s*,\s*\(\)\s*=>\s*\{\s*\}\s*\)/g,
 ];
 const clientCalls = [
-  { re: new RegExp(`\\bfetch\\(\\s*${q}${path}${q}([^\\n]*)`, 'g'), method: m => m[2].match(/method:\s*['"](\w+)['"]/)?.[1] ?? 'GET' },
+  // The options may span lines: look a few lines ahead, up to the next fetch. Options without a readable method match any.
+  { re: new RegExp(`\\bfetch\\(\\s*${q}${path}${q}([^\\n]*)`, 'g'), method: (m, line, after) => {
+    const rest = [m[2], ...after].join('\n').split(/\bfetch\(/)[0];
+    return rest.match(/method:\s*['"](\w+)['"]/)?.[1] ?? (/^\s*,/.test(m[2]) ? 'ANY' : 'GET');
+  } },
   { re: new RegExp(`\\baxios\\.(get|post|put|patch|delete)\\(\\s*${q}${path}${q}`, 'g'), method: m => m[1], at: 2 },
 ];
 const serverRoutes = [
@@ -31,7 +36,7 @@ const serverRoutes = [
 const clean = value => value.replace(/\$\{[^}]*\}/g, ':param').replace(/[?#].*$/, '') || '/';
 const segments = value => clean(value).split('/').filter(Boolean);
 const dynamic = s => s.startsWith(':') || /^\[.+\]$/.test(s);
-const catchAll = s => /^\[\[?\.\.\./.test(s);
+const catchAll = s => s === '*' || /^\[\[?\.\.\./.test(s);
 
 export function samePath(a, b) {
   const [x, y] = [segments(a), segments(b)];
@@ -59,10 +64,11 @@ function fileRoute(file) {
 }
 
 function matches(text, patterns, each) {
-  text.split('\n').forEach((source, i) => {
+  const all = text.split('\n');
+  all.forEach((source, i) => {
     for (const pattern of patterns) {
       const re = pattern.re ?? pattern;
-      for (const m of source.matchAll(re)) each(m, i + 1, source, pattern);
+      for (const m of source.matchAll(re)) each(m, i + 1, source, pattern, all.slice(i + 1, i + 4));
     }
   });
 }
@@ -83,6 +89,7 @@ export function scanProject(root, files, { server = [] } = {}) {
   const result = { items: [], skipped: [], notes: [] };
   const add = (kind, file, line, value) => result.items.push({ kind, file, line, value });
   const links = [];
+  let relative = false;
   const calls = [];
   for (const file of files) {
     const text = read(root, file, result);
@@ -90,13 +97,16 @@ export function scanProject(root, files, { server = [] } = {}) {
     const fromFile = fileRoute(file);
     if (fromFile) add('route', file, 1, fromFile);
     matches(text, routePatterns, (m, line) => add('route', file, line, m[1]));
+    matches(text, relativeRoutes, () => { relative = true; });
     matches(text, linkPatterns, (m, line) => { if (!m[1].startsWith('/api')) links.push({ file, line, value: clean(m[1]) }); });
     matches(text, emptyHandlers, (m, line) => add('boş-işleyici', file, line, m[0]));
     matches(text, [/\b(TODO|FIXME)\b/g], (m, line) => add('todo', file, line, m[1]));
-    matches(text, clientCalls, (m, line, source, p) => calls.push({ file, line, method: p.method(m, source).toUpperCase(), path: m[p.at ?? 1] }));
+    matches(text, clientCalls, (m, line, source, p, after) => calls.push({ file, line, method: p.method(m, source, after).toUpperCase(), path: m[p.at ?? 1] }));
   }
   const routes = result.items.filter(i => i.kind === 'route').map(i => i.value);
   if (!routes.length) result.notes.push('route bulunamadı, kırık link kontrolü atlandı');
+  // Nested relative paths are not resolved; skip rather than report false broken links.
+  else if (relative) result.notes.push('göreli route bulundu, kırık link kontrolü atlandı');
   else for (const l of links) if (!routes.some(r => samePath(r, l.value))) add('kırık-link', l.file, l.line, l.value);
 
   if (!server.length) result.notes.push('arka yüz verilmedi, uç eşleme atlandı');
