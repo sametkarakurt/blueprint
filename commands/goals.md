@@ -54,7 +54,9 @@ Run `node "<PLUGIN_ROOT>/scripts/goal-scan.mjs" --root "<PROJECT_ROOT>" [--serve
 
 ## Automatic mode
 Applies only when `$ARGUMENTS` contains `mod=otomatik`; the Autopilot runner sends `mod=otomatik` alone in a headless session.
+- The model and effort check only reports: state the active settings in one line, never offer a switch, never wait.
 - Update mode only, which needs an existing `goals/list.json`. If it is missing, stop and say so.
 - Ask no questions (no AskUserQuestion). Skip the approval and the hand-off question in section 6; start no sessions and never call `start_session`.
+- For a document source, apply changes without asking and list them in the run record.
 - Do sections 5 and 6 except the hand-off: write `list.json` and the run record (`mode: "güncelleme"`), then run `record-goals`.
 - Never commit, stage or push anything. Close with the completion line only.

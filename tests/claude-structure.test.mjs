@@ -96,7 +96,7 @@ test('codex prompt template has all placeholders', () => {
 test('both hosts share one policy and Claude commands set native per-turn defaults', () => {
   const read = file => readFileSync(join(root, file), 'utf8');
   const defaults = { build: ['sonnet', 'medium'], discover: ['haiku', 'low'], feature: ['sonnet', 'medium'],
-    'feature-review': ['sonnet', 'medium'], 'flow-review': ['haiku', 'low'], goals: ['sonnet', 'low'], autopilot: ['haiku', 'low'] };
+    'feature-review': ['sonnet', 'medium'], 'flow-review': ['haiku', 'low'], goals: ['sonnet', 'low'] };
   for (const [name, [model, effort]] of Object.entries(defaults)) {
     const command = read('commands/' + name + '.md');
     assert.match(command, /plugins\/blueprint\/workflow\.md/);
@@ -167,6 +167,8 @@ test('autopilot command runs the dry run and never starts the runner itself', ()
   assert.equal(field(frontmatter(c), 'effort'), 'low');
   assert.match(c, /autopilot\.mjs.*--dry-run/);
   assert.match(c, /never start the runner/i);
+  assert.doesNotMatch(c, /offer automatic switching/);
+  assert.match(c, /never ask about them or wait/);
 });
 
 test('feature and goals define an automatic mode without questions or pushes', () => {
@@ -175,6 +177,12 @@ test('feature and goals define an automatic mode without questions or pushes', (
   assert.match(f, /## Automatic mode \(mod=otomatik\)/);
   for (const term of ['Varsayımlar', 'stop_reason', 'assumptions', 'unverified', 'slug=<slug>', 'except in automatic mode']) assert.ok(f.includes(term), term);
   assert.match(f, /never push|no push/i);
-  assert.match(read('commands/goals.md'), /## Automatic mode/);
+  assert.match(f, /never call `AskUserQuestion`/i);
+  assert.ok(f.includes('onay gerekiyor: '));
+  const g = read('commands/goals.md');
+  const auto = g.slice(g.indexOf('## Automatic mode'));
+  assert.match(auto, /never offer a switch, never wait/);
+  assert.match(auto, /never call `start_session`/);
+  assert.match(auto, /document source, apply changes without asking/);
   assert.match(read('templates/card.md'), /## Varsayımlar/);
 });
