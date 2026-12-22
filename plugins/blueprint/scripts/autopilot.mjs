@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Blueprint Autopilot runner: takes Goals' missing work one job at a time, runs each as a headless
-// agent session (`claude -p "/blueprint:feature … mod=otomatik"`) in its own worktree, waits out usage
-// limits and resumes the same session, merges finished jobs into one night branch and writes a report.
+// agent session (`claude -p "/blueprint:feature … mod=otomatik"` or `codex exec --json "$blueprint:feature …"`) in its
+// own worktree, waits out usage limits and resumes the same session, merges finished jobs into one night branch
+// (committing a Codex job itself, since Codex gets no commit permission) and writes a report.
 //   node plugins/blueprint/scripts/autopilot.mjs --root <project> [--host claude|codex] [--base <branch>] [--dry-run]
 // Exit: 0 queue finished; 2 already running; 3 three failures in a row; 4 cannot start; 130 Ctrl-C.
 // Never touches the user's checkout or base branch; never pushes, rebases or opens PRs.
@@ -14,7 +15,7 @@ import { riskyPaths } from './lib/autopilot.mjs';
 import { backoffMinutes } from './lib/claude-limit.mjs';
 import { hostFor } from './lib/autopilot-host.mjs';
 import {
-  changedPaths, dirtyPaths, ensureWorktree, isDirty, jobTaken, mergeJob, saveWip, startJob, syncIn, syncOut, uncommitted,
+  changedPaths, commitJob, dirtyPaths, ensureWorktree, isDirty, jobTaken, mergeJob, saveWip, startJob, syncIn, syncOut, uncommitted,
 } from './lib/autopilot-workspace.mjs';
 import {
   Exit, lastLine, freshQueue, git, iso, localDate, openStore, parseArgs, pause, preflight, say, switchTo, takeLock,
@@ -31,6 +32,11 @@ const OPEN = ['queued', ...ACTIVE];
 const LABELS = { done: 'bitti', needs_review: 'inceleme gerekiyor', stopped: 'durdu', failed: 'hata' };
 // An agent call that prints nothing for this long is waiting on something nobody will answer.
 const IDLE_MS = Number(process.env.BLUEPRINT_AUTOPILOT_IDLE_MS) > 0 ? Number(process.env.BLUEPRINT_AUTOPILOT_IDLE_MS) : 90 * 60000;
+// Recorded as a job's model once the account rejected the host's model and calls run without one.
+const DEFAULT_MODEL = 'Codex varsayılanı';
+const addUsage = (a, b) => (a || b ? {
+  input_tokens: (a?.input_tokens ?? 0) + (b?.input_tokens ?? 0), output_tokens: (a?.output_tokens ?? 0) + (b?.output_tokens ?? 0),
+} : null);
 
 // ---- agent ----
 
@@ -49,6 +55,7 @@ function runAgent(ctx, args, onSession) {
     let buffer = '';
     let stderr = '';
     let session = null;
+    let usage = null;
     let failure = null;
     let idle = false;
     let settled = false;
@@ -69,6 +76,7 @@ function runAgent(ctx, args, onSession) {
         onSession(session);
       }
       if (seen.keep) events.push(seen.keep);
+      if (seen.usage) usage = addUsage(usage, seen.usage);
     };
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', chunk => {
@@ -87,7 +95,7 @@ function runAgent(ctx, args, onSession) {
       clearTimeout(watchdog);
       current = null;
       if (buffer) take(buffer);
-      resolve({ code, events, stderr, failure, session, idle });
+      resolve({ code, events, stderr, failure, session, usage, idle });
     };
     child.on('error', error => { failure = error; done(null); });
     child.on('close', (code, signal) => {
@@ -101,15 +109,28 @@ function runAgent(ctx, args, onSession) {
 
 // ---- the loop ----
 
-async function agent(ctx, prompt, settings, resume, onSession = () => {}) {
+// A rejected model is retried once in the same call without one; the rest of the run then uses the account default.
+async function agent(ctx, slug, prompt, settings, resume, onSession = () => {}) {
   const { host } = ctx;
-  const args = host.args({ prompt, settings, resume, worktree: ctx.worktree, extraAllowed: ctx.extraAllowed });
-  const res = await runAgent(ctx, args, onSession);
-  if (res.failure?.code === 'ENOENT') throw new Exit(4, `${host.bin()} komutu bulunamadı. ${host.label} kurulu ve PATH'te olmalı.`);
-  if (res.failure) throw res.failure;
+  const call = async () => {
+    host.prepare(ctx.worktree);
+    const args = host.args({ prompt, settings, resume, worktree: ctx.worktree, extraAllowed: ctx.extraAllowed, defaultModel: ctx.defaultModel });
+    const res = await runAgent(ctx, args, onSession);
+    if (res.failure?.code === 'ENOENT') throw new Exit(4, `${host.bin()} komutu bulunamadı. ${host.label} kurulu ve PATH'te olmalı.`);
+    if (res.failure) throw res.failure;
+    return res;
+  };
+  let res = await call();
+  if (!ctx.defaultModel && host.modelRejected(res.events, res.stderr)) {
+    ctx.defaultModel = true;
+    ctx.store.log(slug, 'model reddedildi, Codex varsayılanı kullanılıyor');
+    const first = res;
+    res = await call();
+    res.usage = addUsage(first.usage, res.usage);
+  }
   const limit = host.limit(res.events, res.stderr, new Date());
   if (!limit.limited) ctx.unreadWaits = 0;
-  return { ...res, limit, rejected: host.modelRejected(res.events, res.stderr) };
+  return { ...res, limit };
 }
 
 async function waitLimit(ctx, slug, resetAt) {
@@ -151,12 +172,18 @@ function finish(ctx, job, result, why, fast = false) {
       reason = typeof result.stop_reason === 'string' && result.stop_reason.trim() ? result.stop_reason : 'durdu (neden yazılmadı)';
     } else reason = `sonuç: ${String(result.outcome).slice(0, 80)}`;
   }
+  // A host whose agent cannot commit gets its verified work committed here, with the project's hooks.
+  let hookFailed = false;
+  if (status === 'done' && !job.failed?.length && !job.unverified?.length && !ctx.host.commitsItself) {
+    hookFailed = commitJob(worktree, job.id, job.title.replace(/\s+/g, ' ').trim()) === 'hook-failed';
+  }
   const leftovers = saveWip(worktree, job.id);
   if (status === 'done') {
     const risky = riskyPaths(changedPaths(worktree, night, job.branch));
     // Only verified work reaches the night branch: a failed or unverifiable criterion needs a person.
     if (job.failed?.length) [status, reason] = ['needs_review', `başarısız kriterler: ${job.failed.join(', ')}`];
     else if (job.unverified?.length) [status, reason] = ['needs_review', `doğrulanmayan kriterler: ${job.unverified.join(', ')}`];
+    else if (hookFailed) [status, reason] = ['needs_review', 'commit kancası başarısız'];
     else if (leftovers) [status, reason] = ['needs_review', 'commit\'lenmemiş değişiklik kaldı (wip commit\'i)'];
     else if (risky.length) [status, reason] = ['needs_review', `riskli dosyalar: ${risky.join(', ')}`];
     else if (mergeJob(worktree, night, job.branch) === 'conflict') [status, reason] = ['needs_review', 'çakışma: gece dalına birleştirilemedi'];
@@ -198,8 +225,11 @@ async function runJob(ctx, job) {
   if (!job.branch && jobTaken(root, job.id, host.stateHost)) return hold(ctx, job, `dal/kayıt zaten var: blueprint/${job.id}`);
   syncIn(root, worktree, host.stateHost);
   job.branch = startJob(worktree, night, job.id, { reuse: Boolean(job.branch) });
-  Object.assign(job, { model: host.feature.model, effort: host.feature.effort, model_reason: host.feature.reason });
+  Object.assign(job, {
+    model: ctx.defaultModel ? DEFAULT_MODEL : host.feature.model, effort: host.feature.effort, model_reason: host.feature.reason,
+  });
   job.started_at ??= iso();
+  job.usage ??= null;
   let how = job.session_id ? (job.status === 'waiting_limit' ? 'limit' : 'continue') : 'fresh';
   let fast = true;
   for (;;) {
@@ -209,11 +239,13 @@ async function runJob(ctx, job) {
     store.log(job.id, resume ? `sürdürülüyor ${resume}` : 'başladı');
     say(`${job.title}: ${resume ? 'sürdürülüyor' : 'başladı'} (${job.branch})`);
     const began = Date.now();
-    const res = await agent(ctx, prompt, host.feature, resume, id => {
+    const res = await agent(ctx, job.id, prompt, host.feature, resume, id => {
       Object.assign(job, { session_id: id, status: 'running' });
       ctx.save();
       store.log(job.id, `oturum ${id}`);
     });
+    if (ctx.defaultModel) job.model = DEFAULT_MODEL;
+    if (res.usage) job.usage = addUsage(job.usage, res.usage);
     if (res.limit.limited) {
       job.status = job.session_id ? 'waiting_limit' : 'queued';
       ctx.save();
@@ -243,7 +275,7 @@ async function refreshGoals(ctx) {
   store.log('-', 'goals güncelleniyor');
   say('Kuyruk bitti; Goals güncelleniyor.');
   for (;;) {
-    const res = await agent(ctx, host.goalsPrompt(), host.goals, null);
+    const res = await agent(ctx, '-', host.goalsPrompt(), host.goals, null);
     if (res.limit.limited) { await waitLimit(ctx, '-', res.limit.resetAt); continue; }
     if (res.code !== 0) store.log('-', `goals güncellemesi başarısız (çıkış ${res.code})`);
     break;
@@ -375,7 +407,10 @@ export async function main(argv) {
   }
   const store = openStore(root, host);
   const release = takeLock(store);
-  const ctx = { root, host, store, state: null, unreadWaits: 0, fastFails: [], afterGoals: false, extraAllowed: store.allowedTools() };
+  // defaultModel is not saved: a restarted run tries the host's model once more.
+  const ctx = {
+    root, host, store, state: null, unreadWaits: 0, fastFails: [], afterGoals: false, defaultModel: false, extraAllowed: store.allowedTools(),
+  };
   ctx.save = () => store.write(ctx.state);
   const stop = (signal, code) => () => {
     if (stopping) return;
@@ -417,7 +452,7 @@ export async function main(argv) {
     } else {
       const { queue, held } = freshQueue(worktree, store.log, host);
       state = {
-        run: `autopilot-${date}`, root, base, night_branch: night, worktree, started_at: iso(),
+        run: `autopilot-${date}`, host: host.name, root, base, night_branch: night, worktree, started_at: iso(),
         consecutive_failures: 0, limit_waits: [], jobs: [...queue, ...held],
       };
       store.log('-', `başladı ${state.run} (${queue.length} iş, ${held.length} tutuldu)`);
