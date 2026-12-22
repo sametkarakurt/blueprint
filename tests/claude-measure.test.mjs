@@ -247,3 +247,38 @@ test('record-goals never borrows another command session and rejects list.json',
   writeFileSync(join(bp, 'goals/list.json'), '{}');
   assert.equal(cli('record-goals', '--run', 'goals/list.json').status, 1);
 });
+
+const autopilotState = (bp, extra = {}) => {
+  mkdirSync(join(bp, 'autopilot'), { recursive: true });
+  const state = JSON.parse(readFileSync(join(root, 'plugins/blueprint/templates/autopilot-state.example.json'), 'utf8'));
+  writeFileSync(join(bp, 'autopilot/state.json'), JSON.stringify({ ...state, ...extra }));
+};
+
+test('record-autopilot appends one summary row to autopilot.jsonl only', () => {
+  const bp = join(cwd, '.claude/blueprint');
+  autopilotState(bp);
+  const r = cli('record-autopilot', '--run', 'autopilot/state.json', '--unmeasured');
+  assert.equal(r.status, 0, r.stderr);
+  const rows = readFileSync(join(bp, 'autopilot.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
+  assert.equal(rows.length, 1);
+  const [row] = rows;
+  assert.equal(row.run, 'autopilot-2026-12-22');
+  assert.equal(row.night_branch, 'blueprint/autopilot-2026-12-22');
+  assert.equal(row.jobs_total, 5);
+  assert.deepEqual(row.counts, { done: 1, needs_review: 1, waiting_limit: 1, queued: 1, held: 1 });
+  assert.equal(row.limit_waits, 1);
+  assert.equal(row.limit_wait_minutes, 112);
+  assert.ok(row.recorded_at);
+  assert.ok('plugin_sha' in row);
+  for (const other of ['metrics.jsonl', 'ideas.jsonl', 'flows.jsonl', 'goals.jsonl']) assert.throws(() => readFileSync(join(bp, other)), /ENOENT/);
+});
+
+test('record-autopilot rejects an invalid state', () => {
+  const bp = join(cwd, '.claude/blueprint');
+  autopilotState(bp);
+  const state = JSON.parse(readFileSync(join(bp, 'autopilot/state.json'), 'utf8'));
+  state.jobs[0].status = 'bitti';
+  writeFileSync(join(bp, 'autopilot/state.json'), JSON.stringify(state));
+  assert.equal(cli('record-autopilot', '--run', 'autopilot/state.json', '--unmeasured').status, 1);
+  assert.throws(() => readFileSync(join(bp, 'autopilot.jsonl')), /ENOENT/);
+});

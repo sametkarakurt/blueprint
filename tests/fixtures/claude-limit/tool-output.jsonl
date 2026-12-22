@@ -1,0 +1,4 @@
+{"type":"system","subtype":"init","session_id":"sess-tool-1"}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"FAIL: handles rate limit and usage limit reached responses (429 rate_limit)"}]}}
+{"type":"assistant","message":{"content":[{"type":"text","text":"The test about the rate limit fails; fixing it."}]},"session_id":"sess-tool-1"}
+{"type":"result","subtype":"success","is_error":false,"result":"Fixed the rate limit test.","session_id":"sess-tool-1"}

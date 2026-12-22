@@ -79,7 +79,7 @@ test('card template ends with the open-question gate', () => {
 
 test('result example has exactly the metrics schema keys', () => {
   const r = json('templates/result.example.json');
-  assert.deepEqual(Object.keys(r).sort(), ['agent_attempts', 'expected_red', 'card_rejected', 'date', 'design_rounds', 'models', 'outcome', 'questions',
+  assert.deepEqual(Object.keys(r).sort(), ['agent_attempts', 'expected_red', 'card_rejected', 'date', 'design_rounds', 'mode', 'models', 'outcome', 'questions',
     'retries', 'size', 'slug', 'test_failures', 'title', 'writers'].sort());
   assert.deepEqual(Object.keys(r.writers).sort(), ['backend', 'frontend']);
   assert.deepEqual(Object.keys(r.retries).sort(), ['backend', 'frontend']);
@@ -160,4 +160,37 @@ test('the goals command lists, hands off in new chats and records its run', () =
   assert.doesNotMatch(goals, /metrics\.jsonl|ideas\.jsonl|flows\.jsonl/);
   assert.match(read('plugins/blueprint/workflow.md'), /Goals/);
   assert.match(read('README.md'), /\/blueprint:goals/);
+});
+
+test('autopilot command runs the dry run and never starts the runner itself', () => {
+  const c = readFileSync(join(root, 'commands/autopilot.md'), 'utf8');
+  assert.equal(field(frontmatter(c), 'model'), 'haiku');
+  assert.equal(field(frontmatter(c), 'effort'), 'low');
+  assert.match(c, /autopilot\.mjs.*--dry-run/);
+  assert.match(c, /never start the runner/i);
+  assert.doesNotMatch(c, /offer automatic switching/);
+  assert.match(c, /never ask about them or wait/);
+});
+
+test('feature and goals define an automatic mode without questions or pushes', () => {
+  const read = file => readFileSync(join(root, file), 'utf8');
+  const f = read('commands/feature.md');
+  assert.match(f, /## Automatic mode \(mod=otomatik\)/);
+  for (const term of ['Varsayımlar', 'stop_reason', 'assumptions', 'unverified', 'slug=<slug>', 'except in automatic mode']) assert.ok(f.includes(term), term);
+  assert.match(f, /never push|no push/i);
+  assert.match(f, /never call `AskUserQuestion`/i);
+  assert.ok(f.includes('onay gerekiyor: '));
+  assert.ok(f.includes('`testler geçmedi: `'));
+  assert.ok(f.includes('Run plain `git` in the current directory; do not use `git -C`.'));
+  assert.match(f, /Do not edit `design-notes\.md`/);
+  assert.match(read('plugins/blueprint/workflow.md'), /Goals refresh on Sonnet \/ low/);
+  assert.match(read('README.md'), /Goals güncellemesi Sonnet\/low/);
+  assert.match(f, /`failed` \(array of the done criteria whose check ran and did not pass\)/);
+  assert.match(f, /merges only a `done` result whose `failed` and `unverified` are both empty/);
+  const g = read('commands/goals.md');
+  const auto = g.slice(g.indexOf('## Automatic mode'));
+  assert.match(auto, /never offer a switch, never wait/);
+  assert.match(auto, /never call `start_session`/);
+  assert.match(auto, /document source, apply changes without asking/);
+  assert.match(read('templates/card.md'), /## Varsayımlar/);
 });

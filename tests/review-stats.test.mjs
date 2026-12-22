@@ -74,3 +74,17 @@ test('native Codex totals exclude missing telemetry and do not invent step data'
   assert.equal(s.topStep, null);
   assert.equal(reviewStats([{ usage: null }]).avgTotal, null);
 });
+
+test('automatic and interactive features are compared separately', () => {
+  const row = extra => ({ outcome: 'done', writers: { backend: null, frontend: 'claude' }, usage: null, ...extra });
+  const r = reviewStats([row({ size: 'small' }), row({ size: 'small', mode: 'otomatik' }), row({ size: 'small', mode: 'etkileşimli' })]);
+  assert.equal(r.byMode.etkileşimli.small.count, 2);
+  assert.equal(r.byMode.otomatik.small.count, 1);
+  assert.equal(r.bySize.small.count, 3);
+  const c = reviewStats([row({ size: 'small', mode: 'otomatik', recorded_at: '2026-12-20T00:00:00Z' }),
+    row({ size: 'small', mode: 'otomatik', recorded_at: '2026-12-22T00:00:00Z' })], '2026-12-21T00:00:00Z');
+  assert.equal(c.comparison.byMode.otomatik.before.small.count, 1);
+  assert.equal(c.comparison.byMode.otomatik.after.small.count, 1);
+  assert.deepEqual(c.comparison.byMode.etkileşimli, { before: {}, after: {} });
+  assert.ok(c.comparison.before.small);
+});

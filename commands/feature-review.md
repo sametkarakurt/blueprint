@@ -21,7 +21,7 @@ You are running `/blueprint:feature-review`. Talk in the user's language (Turkis
 - You may read `metrics.jsonl` lines and the `features/<slug>/card.md` + `result.json` of the most expensive or stopped features. Do not read product code.
 
 ## 2. Did the last change help?
-Follow the shared review rules. Rerun the stats command with `--since "<ISO timestamp>"` when the applied change has a reliable date. Use `bySize`, `measuredCount`, `tokens.count`, `agentSamples`, `failures`, `outcomeSamples` and `designSamples`. Claude totals include measured subagents. Keep native Codex results separate. Do not infer the cost of an external Codex job.
+Follow the shared review rules. Rerun the stats command with `--since "<ISO timestamp>"` when the applied change has a reliable date. Use `bySize`, `measuredCount`, `tokens.count`, `agentSamples`, `failures`, `outcomeSamples` and `designSamples`. Compare automatic and interactive runs separately (`byMode`). Claude totals include measured subagents. Keep native Codex results separate. Do not infer the cost of an external Codex job.
 
 ## 3. Find patterns
 Look for, with numbers:

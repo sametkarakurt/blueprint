@@ -38,4 +38,7 @@ Tür: <yeni özellik | düzenleme | hata> · Boyut: <küçük | orta | ön yüz 
 ## Repolar ve branch'ler
 - <repo yolu>: blueprint/<slug>
 
+## Varsayımlar
+- <soru> → <seçilen> (diğerleri: …; neden: …)
+
 AÇIK SORU: <n>

@@ -15,7 +15,7 @@ Bu depodaki `.claude-plugin/marketplace.json` kök dizini paketler. Yerel kurulu
 /plugin install blueprint@blueprint
 ```
 
-Claude Code komutları `/blueprint:build`, `/blueprint:discover`, `/blueprint:flow-review`, `/blueprint:goals`, `/blueprint:feature` ve `/blueprint:feature-review` biçimindedir. Komutlar `.claude/blueprint/` altındaki proje kayıtlarını kullanır. Aynı isimli bir marketplace kuruluysa kaynağını doğrula.
+Claude Code komutları `/blueprint:build`, `/blueprint:discover`, `/blueprint:flow-review`, `/blueprint:goals`, `/blueprint:feature`, `/blueprint:feature-review` ve `/blueprint:autopilot` biçimindedir. Komutlar `.claude/blueprint/` altındaki proje kayıtlarını kullanır. Aynı isimli bir marketplace kuruluysa kaynağını doğrula.
 
 ### Codex
 
@@ -56,6 +56,27 @@ The first task-specific progress message must present the active and recommended
 | `$blueprint:feature-review` | Önceki işlerin kayıtlarından iyileştirmeler önerir ve onayladığın değişiklikleri uygular. |
 
 Her yeni Build veya Feature için ayrı sohbet aç. Aynı işle ilgili düzeltmelere o sohbette devam edebilirsin. Tasarım, iş kartı, riskli işlemler ve commit için ilgili onaylar korunur.
+
+## Autopilot (yalnızca Claude Code)
+
+| Komut | Ne yapar |
+| --- | --- |
+| `/blueprint:autopilot` | Goals listesindeki eksikleri gözetimsiz olarak tek tek `/blueprint:feature mod=otomatik` ile yaptırır. Limit dolunca bekler, yenilenince kaldığı yerden sürer. |
+
+Önce `/blueprint:goals` ile listeyi çıkar. Sonra terminalde çalıştır:
+
+```sh
+node "<plugin-root>/scripts/autopilot.mjs" --root "<proje>"
+```
+
+- İşler ayrı bir çalışma kopyasında, `blueprint/autopilot-<tarih>` gece dalında toplanır. Main'e ve senin çalışma kopyana dokunmaz, hiçbir şey push edilmez ya da main'e birleştirilmez.
+- Riskli işler kuyruğa alınmaz, tutulur ve raporda "Sana kaldı" başlığı altında listelenir.
+- Rapor `.claude/blueprint/autopilot/report.md` dosyasına yazılır.
+- Ctrl-C ile durdurabilirsin. Aynı komutu yeniden çalıştırınca kaldığı yerden sürer.
+- Kullanım limiti dolunca çalıştırıcı kendisi bekler ve limit yenilenince devam eder.
+- Model seçimi sorulmaz: Feature işleri Sonnet/medium, Goals güncellemesi Sonnet/low ile çalışır. Seçim ve gerekçesi raporda yazar.
+- Windows desteklenmez.
+- Otomatik modda Feature soru sormaz. Belirsiz yerlerde en dar ve geri alınabilir seçeneği seçer ve bunu karta "varsayım" olarak yazar. Feature Review bu işleri etkileşimli işlerden ayrı (`byMode`) gösterir.
 
 ## Tüm projelerde çalışma kuralları
 

@@ -11,6 +11,7 @@ import { readMetrics } from '../plugins/blueprint/scripts/review-stats.mjs';
 import { ideasRunFormat, validateRun } from '../plugins/blueprint/scripts/lib/ideas.mjs';
 import { flowRunFormat, validateFlowRun } from '../plugins/blueprint/scripts/lib/flows.mjs';
 import { goalsRunFormat, validateGoalsRun } from '../plugins/blueprint/scripts/lib/goals.mjs';
+import { validateAutopilotState } from '../plugins/blueprint/scripts/lib/autopilot.mjs';
 
 const empty = () => ({ input: 0, cacheWrite: 0, cacheRead: 0, output: 0, total: 0, byModel: {} });
 const count = n => Number.isSafeInteger(n) && n >= 0;
@@ -182,6 +183,21 @@ function recordGoals(cwd, target, session, measured) {
     main: usage ? claudeBreakdown({ main: usage.main, total: usage.main.total }) : null };
 }
 
+function recordAutopilot(cwd, target) {
+  const root = stateDirectory(cwd, [], false, 'claude');
+  const file = isAbsolute(target) ? relative(root, realpathSync(target)) : target;
+  if (file !== 'autopilot/state.json') throw new Error('Expected autopilot/state.json.');
+  const state = JSON.parse(readState(join(stateDirectory(cwd, ['autopilot'], false, 'claude'), 'state.json')));
+  validateAutopilotState(state);
+  const counts = {};
+  for (const job of state.jobs) counts[job.status] = (counts[job.status] ?? 0) + 1;
+  const journal = join(root, 'autopilot.jsonl');
+  appendMetric(journal, { run: state.run, night_branch: state.night_branch, jobs_total: state.jobs.length, counts,
+    limit_waits: state.limit_waits.length, limit_wait_minutes: state.limit_waits.reduce((sum, w) => sum + w.minutes, 0),
+    recorded_at: new Date().toISOString(), plugin_sha: pluginSha() });
+  return { recorded: journal, counts };
+}
+
 export function main([cmd, ...args], cwd = process.cwd()) {
   const options = new Map();
   for (let i=0; i<args.length; i+=2) {
@@ -210,7 +226,10 @@ export function main([cmd, ...args], cwd = process.cwd()) {
   if (cmd === 'record-goals' && options.has('--run') && !options.has('--result')) {
     return recordGoals(root, options.get('--run'), session, usage);
   }
-  throw new Error('Usage: measure.mjs summarize | record --result features/<slug>/result.json | record-ideas --run ideas/<run>.json | record-flow --run flows/<flow>/<run>.json | record-goals --run goals/<run>.json');
+  if (cmd === 'record-autopilot' && options.has('--run') && !options.has('--result')) {
+    return recordAutopilot(root, options.get('--run'));
+  }
+  throw new Error('Usage: measure.mjs summarize | record --result features/<slug>/result.json | record-ideas --run ideas/<run>.json | record-flow --run flows/<flow>/<run>.json | record-goals --run goals/<run>.json | record-autopilot --run autopilot/state.json');
 }
 
 if (isMain(import.meta.url)) await runCli(() => ({body:main(process.argv.slice(2))}));
