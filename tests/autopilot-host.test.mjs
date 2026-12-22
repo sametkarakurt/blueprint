@@ -73,6 +73,8 @@ test('codex args sandbox the worktree and never bypass it', () => {
   for (const args of [call(null), call('t1')]) {
     assert.ok(args.includes('sandbox_mode="workspace-write"'));
     assert.ok(args.includes('sandbox_workspace_write.network_access=false'));
+    // MCP servers run outside the sandbox; nobody is there to answer an approval.
+    for (const setting of ['mcp_servers={}', 'approval_policy="never"']) assert.equal(args[args.indexOf(setting) - 1], '-c', setting);
     assert.ok(args.includes(`sandbox_workspace_write.writable_roots=["${wt}/.codex/blueprint"]`));
     assert.deepEqual(args.slice(args.indexOf('-m'), args.indexOf('-m') + 2), ['-m', 'gpt-6.2-sol']);
     assert.ok(args.includes('model_reasoning_effort=medium'));
@@ -107,8 +109,8 @@ test('thread.started gives the session and turn.completed the usage', () => {
   const got = feed(host, 'ok.jsonl');
   assert.equal(got.session, '019b0000-aaaa-7000-8000-000000000001');
   assert.deepEqual(got.usage, { input_tokens: 3000, output_tokens: 120 });
-  assert.deepEqual(host.take('{"type":"turn.completed"}'), {});
-  assert.deepEqual(host.take('{"type":"turn.completed","usage":{"input_tokens":-1,"output_tokens":1.5}}'), {});
+  assert.equal(host.take('{"type":"turn.completed"}').usage, undefined);
+  assert.deepEqual(host.take('{"type":"turn.completed","usage":{"input_tokens":-1,"output_tokens":1.5}}').usage, undefined);
   assert.deepEqual(host.take('not json'), {});
   assert.equal(host.commitsItself, false);
   assert.equal(host.measureScript, join(pluginRoot, 'scripts', 'measure.mjs'));
@@ -133,8 +135,23 @@ test('a limit error event with a clock time is detected', () => {
 test('rate limit text in tool output is not a limit', () => {
   const host = codex();
   const got = feed(host, 'tool-output.jsonl');
-  assert.deepEqual(got.kept, []);
+  assert.ok(!got.kept.some(e => e.type === 'item.completed'));
   assert.equal(host.limit(got.kept, '', new Date()).limited, false);
+});
+
+test('an error before a completed turn is neither a limit nor a rejected model', () => {
+  const host = codex();
+  const error = message => host.take(JSON.stringify({ type: 'error', message })).keep;
+  const limit = error("You've hit your usage limit. Try again in 2 hours.");
+  const model = error('model_not_found: gpt-6.2-sol');
+  const completed = host.take('{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}').keep;
+  const limited = (kept, code) => host.limit(kept, '', new Date(), { code }).limited;
+  assert.equal(limited([limit, completed], 0), false);
+  assert.equal(limited([limit, completed], 1), true);
+  assert.equal(limited([completed, limit], 0), true);
+  assert.equal(limited([limit], 0), true);
+  assert.equal(host.modelRejected([model, completed], '', { code: 0 }), false);
+  assert.equal(host.modelRejected([model], '', { code: 1 }), true);
 });
 
 test('a rejected model is recognised', () => {

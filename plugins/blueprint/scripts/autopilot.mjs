@@ -109,26 +109,28 @@ function runAgent(ctx, args, onSession) {
 
 // ---- the loop ----
 
-// A rejected model is retried once in the same call without one; the rest of the run then uses the account default.
+// A rejected model is retried once in the same call without one; the rest of the run then uses the account default
+// wherever that model was meant. onSession(null): the thread a fresh call just opened belongs to the rejected model; forget it.
 async function agent(ctx, slug, prompt, settings, resume, onSession = () => {}) {
   const { host } = ctx;
   const call = async () => {
     host.prepare(ctx.worktree);
-    const args = host.args({ prompt, settings, resume, worktree: ctx.worktree, extraAllowed: ctx.extraAllowed, defaultModel: ctx.defaultModel });
+    const args = host.args({ prompt, settings, resume, worktree: ctx.worktree, extraAllowed: ctx.extraAllowed, defaultModel: ctx.rejectedModels.has(settings.model) });
     const res = await runAgent(ctx, args, onSession);
     if (res.failure?.code === 'ENOENT') throw new Exit(4, `${host.bin()} komutu bulunamadı. ${host.label} kurulu ve PATH'te olmalı.`);
     if (res.failure) throw res.failure;
     return res;
   };
   let res = await call();
-  if (!ctx.defaultModel && host.modelRejected(res.events, res.stderr)) {
-    ctx.defaultModel = true;
+  if (!ctx.rejectedModels.has(settings.model) && host.modelRejected(res.events, res.stderr, res)) {
+    ctx.rejectedModels.add(settings.model);
     ctx.store.log(slug, 'model reddedildi, Codex varsayılanı kullanılıyor');
+    if (!resume) onSession(null);
     const first = res;
     res = await call();
     res.usage = addUsage(first.usage, res.usage);
   }
-  const limit = host.limit(res.events, res.stderr, new Date());
+  const limit = host.limit(res.events, res.stderr, new Date(), res);
   if (!limit.limited) ctx.unreadWaits = 0;
   return { ...res, limit };
 }
@@ -226,7 +228,7 @@ async function runJob(ctx, job) {
   syncIn(root, worktree, host.stateHost);
   job.branch = startJob(worktree, night, job.id, { reuse: Boolean(job.branch) });
   Object.assign(job, {
-    model: ctx.defaultModel ? DEFAULT_MODEL : host.feature.model, effort: host.feature.effort, model_reason: host.feature.reason,
+    model: ctx.rejectedModels.has(host.feature.model) ? DEFAULT_MODEL : host.feature.model, effort: host.feature.effort, model_reason: host.feature.reason,
   });
   job.started_at ??= iso();
   job.usage ??= null;
@@ -240,11 +242,16 @@ async function runJob(ctx, job) {
     say(`${job.title}: ${resume ? 'sürdürülüyor' : 'başladı'} (${job.branch})`);
     const began = Date.now();
     const res = await agent(ctx, job.id, prompt, host.feature, resume, id => {
-      Object.assign(job, { session_id: id, status: 'running' });
+      if (id) Object.assign(job, { session_id: id, status: 'running' });
+      else {
+        delete job.session_id;
+        job.status = 'queued';
+      }
       ctx.save();
+      if (!id) return;
       store.log(job.id, `oturum ${id}`);
     });
-    if (ctx.defaultModel) job.model = DEFAULT_MODEL;
+    if (ctx.rejectedModels.has(host.feature.model)) job.model = DEFAULT_MODEL;
     if (res.usage) job.usage = addUsage(job.usage, res.usage);
     if (res.limit.limited) {
       job.status = job.session_id ? 'waiting_limit' : 'queued';
@@ -407,9 +414,9 @@ export async function main(argv) {
   }
   const store = openStore(root, host);
   const release = takeLock(store);
-  // defaultModel is not saved: a restarted run tries the host's model once more.
+  // rejectedModels is not saved: a restarted run tries the host's model once more.
   const ctx = {
-    root, host, store, state: null, unreadWaits: 0, fastFails: [], afterGoals: false, defaultModel: false, extraAllowed: store.allowedTools(),
+    root, host, store, state: null, unreadWaits: 0, fastFails: [], afterGoals: false, rejectedModels: new Set(), extraAllowed: store.allowedTools(),
     agentEnv: { ...process.env },
   };
   // After agentEnv is copied: only the runner's own git loses the hooks, not the project's checks in the sandbox.

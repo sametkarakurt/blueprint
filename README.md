@@ -66,8 +66,10 @@ Her yeni Build veya Feature için ayrı sohbet aç. Aynı işle ilgili düzeltme
 Önce `/blueprint:goals` ile listeyi çıkar. Sonra terminalde çalıştır:
 
 ```sh
-node "<plugin-root>/plugins/blueprint/scripts/autopilot.mjs" --root "<proje>"
+node "<blueprint-deposu>/plugins/blueprint/scripts/autopilot.mjs" --root "<proje>"
 ```
+
+`<blueprint-deposu>` Claude eklentisinin köküdür, yani Blueprint deposunun kendisi. `/blueprint:autopilot` komutu doğru yolu hazır verir.
 
 - İşler ayrı bir çalışma kopyasında, `blueprint/autopilot-<tarih>` gece dalında toplanır. Main'e ve senin çalışma kopyana dokunmaz, hiçbir şey push edilmez ya da main'e birleştirilmez.
 - Riskli işler kuyruğa alınmaz, tutulur ve raporda "Sana kaldı" başlığı altında listelenir.
@@ -76,14 +78,19 @@ node "<plugin-root>/plugins/blueprint/scripts/autopilot.mjs" --root "<proje>"
 - Kullanım limiti dolunca çalıştırıcı kendisi bekler ve limit yenilenince devam eder.
 - Model seçimi sorulmaz: Feature işleri Sonnet/medium, Goals güncellemesi Sonnet/low ile çalışır. Seçim ve gerekçesi raporda yazar.
 - Windows desteklenmez.
-- Codex'te: `$blueprint:autopilot` kuyruğu gösterir ve başlatma komutunu verir. Komutu terminalde kendin çalıştır:
+- Otomatik modda Feature soru sormaz. Belirsiz yerlerde en dar ve geri alınabilir seçeneği seçer ve bunu karta "varsayım" olarak yazar. Feature Review bu işleri etkileşimli işlerden ayrı (`byMode`) gösterir.
+
+### Codex'te Autopilot
+
+`$blueprint:autopilot` kuyruğu gösterir ve başlatma komutunu verir. Komutu terminalde kendin çalıştır:
 
 ```sh
-node "<plugin-root>/scripts/autopilot.mjs" --host codex --root "<proje>"
+node "<codex-eklenti-kökü>/scripts/autopilot.mjs" --host codex --root "<proje>"
 ```
 
-  Rapor `.codex/blueprint/autopilot/report.md` dosyasına yazılır. Her iş `codex exec` ile güvenlik kutusunda (yalnızca çalışma kopyası yazılabilir, ağ kapalı) çalışır; commit'i çalıştırıcı atar. Feature işleri Sol/medium, Goals güncellemesi Luna/low ile çalışır. Limit dolunca bekler ve aynı oturumu sürdürür.
-- Otomatik modda Feature soru sormaz. Belirsiz yerlerde en dar ve geri alınabilir seçeneği seçer ve bunu karta "varsayım" olarak yazar. Feature Review bu işleri etkileşimli işlerden ayrı (`byMode`) gösterir.
+`<codex-eklenti-kökü>` Codex eklentisinin köküdür, yani `plugins/blueprint` klasörü.
+
+Rapor `.codex/blueprint/autopilot/report.md` dosyasına yazılır. Her iş `codex exec` ile güvenlik kutusunda (yalnızca çalışma kopyası yazılabilir, ağ kapalı) çalışır; commit'i çalıştırıcı atar ve projenin git kancalarını çalıştırmaz. Aynı projede Claude ve Codex Autopilot aynı anda çalışmaz. Feature işleri Sol/medium, Goals güncellemesi Luna/low ile çalışır. Limit dolunca bekler ve aynı oturumu sürdürür.
 
 ## Tüm projelerde çalışma kuralları
 

@@ -123,12 +123,23 @@ test('a rejected codex model falls back to the account default once', () => {
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(calls().length, 4);
   assert.match(calls()[0], / -m gpt-6\.2-sol /);
-  for (const c of calls().slice(1)) assert.doesNotMatch(c, / -m /);
+  for (const c of calls().slice(1, 3)) assert.doesNotMatch(c, / -m /);
+  // Only the rejected model is dropped; Goals still asks for its own.
+  assert.match(calls()[3], / -m gpt-6-luna /);
   assert.equal(jobs()[0].status, 'done');
   assert.equal(jobs()[0].attempts, 0);
   assert.deepEqual(jobs().map(j => j.model), ['Codex varsayılanı', 'Codex varsayılanı']);
   assert.equal(jobs()[0].model_reason, 'Feature işi: uygulama ve test, orta kapsam');
   assert.match(readFileSync(join(userState, 'autopilot', 'runner.log'), 'utf8'), /model reddedildi, Codex varsayılanı kullanılıyor/);
+});
+
+test('a thread whose model was rejected is never resumed', () => {
+  const r = run('model-rejected,crash,ok,ok,goals');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(calls().length, 5);
+  assert.ok(calls()[2].startsWith('exec --json '), calls()[2]);
+  assert.match(calls()[2], /slug=sifre-sifirlama/);
+  assert.deepEqual(jobs().map(j => j.status), ['done', 'done']);
 });
 
 test('no project hook runs during a codex run, so a failing hook does not block the job', () => {
@@ -210,6 +221,7 @@ test('every codex call keeps the sandbox', () => {
   for (const c of calls()) {
     assert.ok(c.includes(`-c sandbox_mode="workspace-write"`), c);
     assert.ok(c.includes('-c sandbox_workspace_write.network_access=false'), c);
+    assert.ok(c.includes('-c mcp_servers={} -c approval_policy="never"'), c);
     assert.match(c, /-c sandbox_workspace_write\.writable_roots=\["[^"]+\/\.codex\/blueprint"\]/);
     for (const banned of ['dangerously', 'approve-for-me', 'danger-full-access', '--cloud', '--remote', '--worktree', ' -s ', ' -C ']) {
       assert.ok(!c.includes(banned), `${banned} in ${c}`);

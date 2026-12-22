@@ -69,6 +69,7 @@ codex exec --json -C <wt> -s workspace-write --skip-git-repo-check \
 
 - Çalıştırıcı her işten önce `<wt>/.codex/blueprint` klasörünün var olduğundan emin olur (yazılabilir kök yalnızca var olan klasörde işe yarıyor).
 - Oturum kimliği `--json` olay akışından okunur (oturumun başladığını bildiren olay). Sürdürme: `codex exec resume <id> --json … "<devam mesajı>"` — temel tasarımdaki "Limit yenilendi" ve "önceki deneme yarıda kaldı" metinleri aynen.
+- Her çağrı `-c mcp_servers={}` ve `-c approval_policy="never"` taşır: MCP sunucuları kutunun dışında çalışır. `{}` değerinin kullanıcı ayarını gerçekten temizlediği gerçek denemede doğrulanır.
 - stdin kapalı (`ignore`), 90 dakikalık sessizlik bekçisi ve Ctrl-C davranışı Claude'daki gibi.
 - Codex kutusunda onay istenecek bir şey olursa kimse yanıtlamaz; komut reddedilir. İşi bitiremeyen ret iş `stopped` olur.
 - **Skill çağrılmazsa yedek (benim kararım):** İstek metninin başında `$blueprint:feature` durur, ama hemen ardından açık bir yönerge gelir: "Önce `<plugin-root>/skills/feature/SKILL.md` dosyasını oku ve ona göre çalış." Böylece skill mekanizması `exec` içinde tetiklenmese de Codex aynı talimatları dosyadan okur. Goals çağrısı için aynısı `skills/goals/SKILL.md` ile. İlk gerçek denemede skill tetiklenirse bu satır zararsızdır.
@@ -93,7 +94,7 @@ Claude host'unda davranış değişmez: Feature kendi commit'ini atar, çalışt
 
 ### Limit
 
-- `scripts/lib/codex-status.mjs` içindeki `detectLimit` / `errorLines` kullanılır (araç çıktısındaki "rate limit" metinleri sayılmaz kuralı korunur). `--json` olay akışındaki hata olayları da aynı ayrıştırıcıdan geçer.
+- `scripts/lib/codex-status.mjs` içindeki `detectLimit` / `errorLines` kullanılır (araç çıktısındaki "rate limit" metinleri sayılmaz kuralı korunur). `--json` olay akışındaki hata olayları da aynı ayrıştırıcıdan geçer. Çıkış 0 ile biten ve son olayı `turn.completed` olan çağrıda limit aranmaz.
 - Yenilenme saati okunursa +2 dk; okunamazsa veya geçmişteyse 30/60/120 dk geri çekilme; "3 hızlı sonuçsuz hata = olası limit" güvenlik ağı aynen.
 - `codex-status.mjs` bugün Claude tarafının (Claude Feature'ın Codex'e iş devretmesi) yardımcısı; `markLimited`/`isAvailable` durumu `~/.claude/blueprint` altında tutar. Codex host'u yalnızca ayrıştırıcıları (`detectLimit`, `errorLines`) kullanır; o durum dosyasına yazmaz ve okumaz. Limit bekleme durumu temel tasarımdaki gibi `state.json`'da tutulur.
 
@@ -103,7 +104,7 @@ Claude host'unda davranış değişmez: Feature kendi commit'ini atar, çalışt
 
 - Feature işleri: Sol (`gpt-6.2-sol`) / `medium`. Gerekçe satırı: "Feature işi: uygulama ve test, orta kapsam".
 - Goals güncellemesi (liste zaten var, yalnızca durumlar yenileniyor): Luna (`gpt-6-luna`) / `low`.
-- Hesap modeli kabul etmezse (`model_not_found`, `model_not_in_accessible_catalog` gibi, `run-codex.mjs`'teki `UNAVAILABLE_RE`) aynı çağrı bir kez `-m` olmadan, effort korunarak tekrarlanır. Bu tekrar işin deneme hakkından düşmez. Model o gecenin geri kalanı için "Codex varsayılanı" olarak hatırlanır ve raporda öyle yazılır.
+- Hesap modeli kabul etmezse (`model_not_found`, `model_not_in_accessible_catalog` gibi, `run-codex.mjs`'teki `UNAVAILABLE_RE`) aynı çağrı bir kez `-m` olmadan, effort korunarak tekrarlanır. Bu tekrar işin deneme hakkından düşmez. Reddedilen model o gecenin geri kalanı için model adına göre "Codex varsayılanı" olarak hatırlanır (Feature modelinin reddi Goals'ı etkilemez) ve raporda öyle yazılır.
 - Her iş için seçilen model ve gerekçe `state.json`'daki `model_reason`'a ve rapora yazılır.
 
 ### Feature ve Goals skill'lerine otomatik mod

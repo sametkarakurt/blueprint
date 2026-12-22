@@ -67,14 +67,18 @@ export const CODEX_GOALS = { model: 'gpt-6-luna', effort: 'low' };
 // Every call, new or resumed, gets the same box: write in the worktree's Blueprint state folder only, no network.
 // `codex exec resume` accepts neither -s nor -C, so the box is given with -c and the process cwd is the worktree.
 const sandbox = worktree => ['-c', 'sandbox_mode="workspace-write"', '-c', 'sandbox_workspace_write.network_access=false',
-  '-c', `sandbox_workspace_write.writable_roots=[${JSON.stringify(join(worktree, '.codex', 'blueprint'))}]`];
+  '-c', `sandbox_workspace_write.writable_roots=[${JSON.stringify(join(worktree, '.codex', 'blueprint'))}]`,
+  // MCP servers run outside the sandbox, and nobody is there to answer an approval.
+  '-c', 'mcp_servers={}', '-c', 'approval_policy="never"'];
 const count = n => Number.isInteger(n) && n >= 0;
 
 // `codex exec --json`. The runner makes the commit: Codex gets no commit, push or network permission.
 function codexHost({ pluginRoot }) {
   const skillLine = skill => `Önce ${pluginRoot}/skills/${skill}/SKILL.md dosyasını oku ve ona göre çalış.`;
   // stderr plus one `error:` line per kept event, because errorLines only trusts lines that look like errors.
-  const errorText = (kept, stderr) => [String(stderr ?? ''), ...kept.map(e => `error: ${e.error?.message ?? e.message ?? ''}`)].join('\n');
+  const errorText = (kept, stderr) => [String(stderr ?? ''), ...kept.filter(e => e.type !== 'turn.completed').map(e => `error: ${e.error?.message ?? e.message ?? ''}`)].join('\n');
+  // A clean exit whose last kept event is a completed turn worked, whatever errors it recovered from on the way.
+  const succeeded = (kept, code) => code === 0 && kept.at(-1)?.type === 'turn.completed';
   return {
     name: 'codex',
     label: 'Codex',
@@ -95,7 +99,7 @@ function codexHost({ pluginRoot }) {
         ...(defaultModel ? [] : ['-m', model]), '-c', `model_reasoning_effort=${effort}`,
         '-o', join(worktree, '.codex', 'blueprint', 'autopilot', 'last-message.txt'), prompt];
     },
-    // Only failure events are kept: tool output (item.completed) never decides a limit.
+    // Failures and completed turns are kept, in order: tool output (item.completed) never decides a limit.
     take(line) {
       let event;
       try { event = JSON.parse(line); } catch { return {}; }
@@ -104,13 +108,13 @@ function codexHost({ pluginRoot }) {
       if (event.type === 'turn.completed') {
         const usage = {};
         for (const key of ['input_tokens', 'output_tokens']) if (count(event.usage?.[key])) usage[key] = event.usage[key];
-        return Object.keys(usage).length ? { usage } : {};
+        return { keep: event, ...(Object.keys(usage).length ? { usage } : {}) };
       }
       if (event.type === 'turn.failed' || event.type === 'error') return { keep: event };
       return {};
     },
-    limit: (kept, stderr, now) => detectLimit(errorText(kept, stderr), now),
-    modelRejected: (kept, stderr) => modelRejected(errorText(kept, stderr)),
+    limit: (kept, stderr, now, { code } = {}) => (succeeded(kept, code) ? { limited: false, resetAt: null } : detectLimit(errorText(kept, stderr), now)),
+    modelRejected: (kept, stderr, { code } = {}) => !succeeded(kept, code) && modelRejected(errorText(kept, stderr)),
     commitsItself: false,
     measureScript: join(pluginRoot, 'scripts', 'measure.mjs'),
     prepare(worktree) { stateDirectory(worktree, ['autopilot'], true, 'codex'); },
