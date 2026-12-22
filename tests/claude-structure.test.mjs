@@ -194,3 +194,10 @@ test('feature and goals define an automatic mode without questions or pushes', (
   assert.match(auto, /document source, apply changes without asking/);
   assert.match(read('templates/card.md'), /## Varsayımlar/);
 });
+
+test('every script a command runs exists in the plugin', () => {
+  const missing = mdIn('commands').flatMap((f) =>
+    [...readFileSync(join(root, f), 'utf8').matchAll(/(?:<PLUGIN_ROOT>|\$\{CLAUDE_PLUGIN_ROOT\})\/([\w./-]+\.mjs)/g)]
+      .filter(([, path]) => !existsSync(join(root, path))).map(([, path]) => `${f}: ${path}`));
+  assert.deepEqual(missing, []);
+});
