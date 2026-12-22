@@ -1,6 +1,6 @@
 # Shared Blueprint workflow
 
-Apply these rules to Build, Discover, Flow Review, Goals, Feature, Feature Review and Autopilot (Claude Code only) in every project. Read this file once per task. Follow the host and project rules, including tighter limits, permissions and approvals. These defaults do not authorize delegation, external actions or changes to the user's configuration.
+Apply these rules to Build, Discover, Flow Review, Goals, Feature, Feature Review and Autopilot in every project. Read this file once per task. Follow the host and project rules, including tighter limits, permissions and approvals. These defaults do not authorize delegation, external actions or changes to the user's configuration.
 
 ## Scope and agents
 
@@ -21,7 +21,7 @@ At the start of each task, classify its scope and choose the least costly main m
 
 For a focused, read-only Flow Review with no live walk or complex risk, recommend Luna / low in Codex or Haiku / low in Claude Code when available. Use the table below when the requested review needs greater capability. A Flow Review with `test` walks the running app: use the visual checks, simulator and browser row (Terra / low in Codex, Sonnet / low in Claude Code). For Goals, recommend Terra / low in Codex or Sonnet / low in Claude Code for a first list or a document source, which needs judgement about which flows the product requires; when the list exists and only statuses are refreshed, recommend Luna / low or Haiku / low.
 
-Autopilot never asks for model approval in automatic mode: its Feature jobs run on Sonnet / medium and its Goals refresh on Sonnet / low (the `model: sonnet` default of the Goals command), and the report shows the choice.
+Autopilot never asks for model approval in automatic mode: its Feature jobs run on Sonnet / medium and its Goals refresh on Sonnet / low (the `model: sonnet` default of the Goals command), and the report shows the choice. In Codex (`--host codex`) its Feature jobs run on Sol / medium and its Goals refresh on Luna / low, and the runner, not the job, commits a clean `done` result.
 
 Make the choice visible at startup, before project inspection, session claims initiated by the agent, or other task work. In the user's language, show the active model and effort, the recommended model and effort, and a task-specific reason explaining why this capability and effort are sufficient (or necessary) for the requested work. Mention the tradeoff with the active settings, such as expected lower reasoning cost for a focused read-only scan or stronger reasoning for risky implementation. Do not invent savings. For example: `Model recommendation: Luna · effort: low` followed by the reason that a short route map and targeted static scan need little reasoning and no implementation. Mark unknown settings explicitly. Compare both model and effort independently.
 

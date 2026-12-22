@@ -36,7 +36,7 @@ Claude Code'dan kopyalanan `/blueprint:feature` gibi komutlar Codex'e düz metin
 <!-- BEGIN BLUEPRINT CODEX ROUTING -->
 ## Blueprint command routing
 
-When the user's current request explicitly starts with `/blueprint:<name>` or `$blueprint:<name>`, invoke the corresponding Blueprint skill. Supported names are `build`, `discover`, `feature`, `feature-review`, `flow-review`, and `goals`. Quoted commands and examples are not invocations.
+When the user's current request explicitly starts with `/blueprint:<name>` or `$blueprint:<name>`, invoke the corresponding Blueprint skill. Supported names are `autopilot`, `build`, `discover`, `feature`, `feature-review`, `flow-review`, and `goals`. Quoted commands and examples are not invocations.
 
 Load the selected skill before any project inspection, session claim, planning, editing, or implementation announcement. Use the installed skill path from the skill catalog when available. If the skill is not listed, read `<BLUEPRINT_PLUGIN_ROOT>/skills/<name>/SKILL.md` from the configured local Blueprint source. If neither path is available, report the missing skill and stop. Apply the skill and its shared workflow in full.
 
@@ -57,7 +57,7 @@ The first task-specific progress message must present the active and recommended
 
 Her yeni Build veya Feature için ayrı sohbet aç. Aynı işle ilgili düzeltmelere o sohbette devam edebilirsin. Tasarım, iş kartı, riskli işlemler ve commit için ilgili onaylar korunur.
 
-## Autopilot (yalnızca Claude Code)
+## Autopilot
 
 | Komut | Ne yapar |
 | --- | --- |
@@ -76,6 +76,13 @@ node "<plugin-root>/plugins/blueprint/scripts/autopilot.mjs" --root "<proje>"
 - Kullanım limiti dolunca çalıştırıcı kendisi bekler ve limit yenilenince devam eder.
 - Model seçimi sorulmaz: Feature işleri Sonnet/medium, Goals güncellemesi Sonnet/low ile çalışır. Seçim ve gerekçesi raporda yazar.
 - Windows desteklenmez.
+- Codex'te: `$blueprint:autopilot` kuyruğu gösterir ve başlatma komutunu verir. Komutu terminalde kendin çalıştır:
+
+```sh
+node "<plugin-root>/scripts/autopilot.mjs" --host codex --root "<proje>"
+```
+
+  Rapor `.codex/blueprint/autopilot/report.md` dosyasına yazılır. Her iş `codex exec` ile güvenlik kutusunda (yalnızca çalışma kopyası yazılabilir, ağ kapalı) çalışır; commit'i çalıştırıcı atar. Feature işleri Sol/medium, Goals güncellemesi Luna/low ile çalışır. Limit dolunca bekler ve aynı oturumu sürdürür.
 - Otomatik modda Feature soru sormaz. Belirsiz yerlerde en dar ve geri alınabilir seçeneği seçer ve bunu karta "varsayım" olarak yazar. Feature Review bu işleri etkileşimli işlerden ayrı (`byMode`) gösterir.
 
 ## Tüm projelerde çalışma kuralları

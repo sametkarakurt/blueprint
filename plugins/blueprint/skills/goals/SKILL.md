@@ -51,3 +51,14 @@ Run `node "<plugin-root>/scripts/goal-scan.mjs" --root "<project-root>" [--serve
 - Write `goals/<run>.md` (list, picks, requests) and `goals/<run>.json` from the plugin's [run template](../../templates/goals-run.example.json): `mode` (`ilk`, `güncelleme` or `yenile`), `source`, `goals_total`, `counts` for every status, `picked` with each request, `agent_attempts: 0`.
 - Run `node "<plugin-root>/scripts/measure.mjs" record-goals --run "goals/<run>.json"` from the project root. Report the measured thread delta in one line; null means unmeasured. This journal is `goals.jsonl`.
 - Close in three lines: the completion line, the list path, and a reminder to start each request in its own new chat with `$blueprint:flow-review` or `$blueprint:feature`.
+
+## Automatic mode (mod=otomatik)
+
+Applies only when the request contains `mod=otomatik`; the Autopilot runner sends `mod=otomatik` alone in a headless session. Everything above still applies unless this section overrides it.
+- The model and effort check only reports: state the active settings in one line, never offer a switch, never wait.
+- Update mode only, which needs an existing `.codex/blueprint/goals/list.json`. If it is missing, stop and say so.
+- Ask no questions. Skip the source question, the approval and the hand-off question; start no sessions.
+- For a document source, apply changes without asking and list them in the run record.
+- Do the inventory, the list, and the record and close steps except the hand-off: write `list.json` and the run record (`mode: "güncelleme"`), then run `record-goals`.
+- Never commit, stage or push anything; use git for reading only (`status`, `diff`, `log`). The runner handles commits.
+- Close with the completion line only; skip the usual reminder to start requests with `$blueprint:feature`.
