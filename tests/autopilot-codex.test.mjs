@@ -173,6 +173,27 @@ test('the codex host leaves .claude/blueprint untouched', () => {
   assert.ok(!files(state().night_branch).some(f => f.startsWith('.claude/')));
 });
 
+const worktreeOf = () => join(parent, 'app-autopilot');
+
+test('a live claude runner on the same project stops the codex runner before git', () => {
+  write(join(root, '.claude', 'blueprint', 'autopilot', 'runner.lock'), JSON.stringify({ pid: process.pid, started_at: '2026-12-22T22:00:00Z' }));
+  const r = run('ok,ok,goals');
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, new RegExp(`^Claude Code Autopilot bu projede zaten çalışıyor \\(pid ${process.pid}\\); ikisi aynı anda çalışamaz\\.$`, 'm'));
+  assert.ok(!existsSync(marker));
+  assert.ok(!existsSync(worktreeOf()));
+  assert.equal(git(root, 'branch', '--list', 'blueprint/*'), '');
+  assert.ok(!existsSync(join(userState, 'autopilot', 'runner.lock')));
+});
+
+test("a dead claude runner's lock does not block the codex runner", () => {
+  write(join(root, '.claude', 'blueprint', 'autopilot', 'runner.lock'), JSON.stringify({ pid: 2 ** 22 + 12345, started_at: '2026-12-21T22:00:00Z' }));
+  const r = run('ok,ok,goals');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(jobs().map(j => j.status), ['done', 'done']);
+  assert.ok(existsSync(worktreeOf()));
+});
+
 test('a tracked .codex/blueprint stops the codex host', () => {
   git(root, 'add', '-f', '.codex/blueprint/profile.md');
   git(root, 'commit', '-q', '-m', 'track state');

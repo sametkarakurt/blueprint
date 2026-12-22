@@ -18,7 +18,7 @@ import {
   changedPaths, commitJob, dirtyPaths, ensureWorktree, isDirty, jobTaken, mergeJob, saveWip, startJob, syncIn, syncOut, uncommitted,
 } from './lib/autopilot-workspace.mjs';
 import {
-  Exit, lastLine, freshQueue, git, iso, localDate, openStore, parseArgs, pause, preflight, say, switchTo, takeLock,
+  Exit, lastLine, freshQueue, git, iso, localDate, openStore, otherRunner, parseArgs, pause, preflight, say, switchTo, takeLock,
 } from './lib/autopilot-runner.mjs';
 
 const SCRIPT = fileURLToPath(import.meta.url);
@@ -431,6 +431,10 @@ export async function main(argv) {
   process.on('SIGTERM', stop('SIGTERM', 143));
   process.on('SIGHUP', stop('SIGHUP', 129));
   try {
+    // Checked after taking our own lock, so two hosts starting at once cannot both miss each other.
+    const other = hostFor(host.name === 'claude' ? 'codex' : 'claude', { pluginRoot: PLUGIN_ROOT });
+    const pid = otherRunner(root, other.stateHost);
+    if (pid) throw new Exit(2, `${other.label} Autopilot bu projede zaten çalışıyor (pid ${pid}); ikisi aynı anda çalışamaz.`);
     if (dirty.length) say(`Uyarı: commit'lenmemiş ${dirty.length} değişiklik var; onlara dokunulmaz, gece dalı son commit'ten açılır.`);
     let state = store.read();
     const resuming = Boolean(state?.jobs.some(j => OPEN.includes(j.status)));

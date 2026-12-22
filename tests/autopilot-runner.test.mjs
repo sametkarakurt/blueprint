@@ -34,6 +34,9 @@ function setup(goalCount = 2) {
   git(root, 'config', 'user.name', 'Test');
   git(root, 'config', 'user.email', 'test@example.com');
   git(root, 'config', 'commit.gpgsign', 'false');
+  // An empty hooks folder: the machine's global core.hooksPath must never run in tests.
+  mkdirSync(join(parent, 'no-hooks'));
+  git(root, 'config', 'core.hooksPath', join(parent, 'no-hooks'));
   write(join(root, '.gitignore'), '.claude/\n');
   write(join(root, 'README.md'), 'app\n');
   git(root, 'add', '.');
@@ -268,6 +271,24 @@ test('a second runner exits while the first is alive', async () => {
     first.child.kill('SIGINT');
     await first.done;
   }
+});
+
+test('a live codex runner on the same project stops the claude runner before git', () => {
+  write(join(root, '.codex', 'blueprint', 'autopilot', 'runner.lock'), JSON.stringify({ pid: process.pid, started_at: '2026-12-22T22:00:00Z' }));
+  const r = run('ok,ok,goals');
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, new RegExp(`^Codex Autopilot bu projede zaten çalışıyor \\(pid ${process.pid}\\); ikisi aynı anda çalışamaz\\.$`, 'm'));
+  assert.ok(!existsSync(marker));
+  assert.ok(!existsSync(worktreeOf()));
+  assert.equal(git(root, 'branch', '--list', 'blueprint/*'), '');
+  assert.ok(!existsSync(join(userState, 'autopilot', 'runner.lock')));
+});
+
+test("a dead codex runner's lock does not block the claude runner", () => {
+  write(join(root, '.codex', 'blueprint', 'autopilot', 'runner.lock'), JSON.stringify({ pid: 2 ** 22 + 12345, started_at: '2026-12-21T22:00:00Z' }));
+  const r = run('ok,ok,goals');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(jobs().map(j => j.status), ['done', 'done']);
 });
 
 test("a dead runner's lock is taken over", () => {

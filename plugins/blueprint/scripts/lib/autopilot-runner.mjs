@@ -150,6 +150,17 @@ export function alive(pid) {
   try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; }
 }
 
+const liveLock = held => Number.isSafeInteger(held?.pid) && held.pid > 0 && held.pid !== process.pid && alive(held.pid);
+
+// Both hosts drive the same sibling worktree, so a runner of the other host on this project blocks this one.
+// Read only: a missing state folder or lock means free.
+export function otherRunner(root, stateHost) {
+  let held;
+  try { held = JSON.parse(readState(join(stateDirectory(root, ['autopilot'], false, stateHost), 'runner.lock'))); }
+  catch { return null; }
+  return liveLock(held) ? held.pid : null;
+}
+
 export function takeLock(store) {
   const path = join(store.dir, 'runner.lock');
   for (let i = 0; i < 2; i++) {
@@ -163,9 +174,7 @@ export function takeLock(store) {
       if (error.code !== 'EEXIST') throw error;
       let held = null;
       try { held = JSON.parse(readState(path)); } catch { /* unreadable lock counts as dead */ }
-      if (Number.isSafeInteger(held?.pid) && held.pid > 0 && held.pid !== process.pid && alive(held.pid)) {
-        throw new Exit(2, `Autopilot zaten çalışıyor (pid ${held.pid}).`);
-      }
+      if (liveLock(held)) throw new Exit(2, `Autopilot zaten çalışıyor (pid ${held.pid}).`);
       try { unlinkSync(path); } catch (e) { if (e.code !== 'ENOENT') throw e; }
       store.log('-', `ölü kilit devralındı (pid ${held?.pid ?? '?'})`);
     }

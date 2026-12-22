@@ -50,7 +50,7 @@ Codex kullanan biri Autopilot'u baştan sona Codex içinde çalıştırabilsin: 
 ### Çalıştırıcı: `--host codex`
 
 - `--host claude|codex`. Varsayılan `claude` (mevcut komut değişmeden çalışır). Codex skill'i her zaman `--host codex` verir.
-- Durum klasörü host'a göre: `.claude/blueprint/` veya `.codex/blueprint/`. Kilit, `state.json`, `report.md`, Goals listesi, `features/<slug>/`, `sync.json` hepsi seçilen klasörde. İki host aynı projede aynı anda çalışabilir; ikisi de aynı kardeş worktree yolunu (`<root>/../<repo>-autopilot`) kullanacağı için ikincisi temel tasarımdaki kayıtlı-worktree korumasıyla başlamayı reddeder. Bu yeterli; ayrı yol gerekmez.
+- Durum klasörü host'a göre: `.claude/blueprint/` veya `.codex/blueprint/`. Kilit, `state.json`, `report.md`, Goals listesi, `features/<slug>/`, `sync.json` hepsi seçilen klasörde. İki host aynı projede aynı anda çalışamaz: ikisi de aynı kardeş worktree'yi (`<root>/../<repo>-autopilot`) kullanır ve kayıtlı-worktree koruması ikinciyi durdurmaz (yalnızca worktree'yi gece dalına geçirir). Bu yüzden çalıştırıcı kendi kilidini aldıktan sonra, git'e dokunmadan önce diğer host'un `runner.lock`'una salt okunur bakar (aynı canlılık kuralı; klasör ya da dosya yoksa serbest). Canlı bir pid varsa çıkış 2: `<Claude Code|Codex> Autopilot bu projede zaten çalışıyor (pid N); ikisi aynı anda çalışamaz.`
 - `.codex/blueprint` git'te izleniyorsa çalıştırıcı başlamaz (Claude'daki `.claude/blueprint` kuralının karşılığı).
 - Worktree, gece dalı, `blueprint/<slug>` iş dalları, risk kontrolü, birleştirme, `held`/`needs_review` kuralları değişmez.
 
