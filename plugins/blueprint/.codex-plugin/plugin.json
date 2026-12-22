@@ -1,7 +1,7 @@
 {
   "name": "blueprint",
-  "version": "0.5.0",
-  "description": "Profile a project, discover differentiating features, review and test user flows, track the project's goal list, plan and implement changes in Codex, and review Blueprint's results.",
+  "version": "0.6.0",
+  "description": "Profile a project, discover differentiating features, review and test user flows, track the project's goal list, work through it unattended, plan and implement changes in Codex, and review Blueprint's results.",
   "author": {
     "name": "Samet Karakurt"
   },
