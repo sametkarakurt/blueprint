@@ -86,14 +86,29 @@ export function isDirty(worktree) {
   return dirtyPaths(worktree).length > 0;
 }
 
-export function saveWip(worktree, slug) {
-  if (!isDirty(worktree)) return false;
-  // An exclude pathspec naming an ignored path makes `git add` exit 1; ignored state is never added anyway.
+// `add -A` for job work only. An exclude pathspec naming an ignored path makes `git add` exit 1; ignored state is never added anyway.
+function addJobWork(worktree) {
   const ignored = f => run(worktree, ['check-ignore', '-q', f], { allowFail: true }).status === 0;
   run(worktree, ['add', '-A', '--', '.', ...STATE_FOLDERS.filter(f => !ignored(f)).map(f => `:(exclude)${f}`)]);
+}
+
+export function saveWip(worktree, slug) {
+  if (!isDirty(worktree)) return false;
+  addJobWork(worktree);
   // --no-verify: a salvage commit on a job branch that never reaches the night branch; an unattended hook failure must not crash the runner.
   run(worktree, ['commit', '-q', '--no-verify', '-m', `wip: autopilot ${slug}`]);
   return true;
+}
+
+// The runner commits a finished Codex job itself (Codex gets no commit permission). The project's hooks run;
+// when one fails the index is reset so the changes stay in the working tree for saveWip.
+export function commitJob(worktree, slug, title) {
+  if (!isDirty(worktree)) return 'nothing';
+  addJobWork(worktree);
+  const result = run(worktree, ['commit', '-q', '-m', `feat: ${title}\n\nBlueprint Autopilot (Codex) · ${slug}`], { allowFail: true });
+  if (result.status === 0) return 'committed';
+  run(worktree, ['reset', '-q']);
+  return 'hook-failed';
 }
 
 export function changedPaths(worktree, night, branch) {

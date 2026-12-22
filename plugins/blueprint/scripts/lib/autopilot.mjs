@@ -79,8 +79,13 @@ export function validateAutopilotState(state) {
       ['unverified', 'failed'].some(k => j[k] !== undefined && !(Array.isArray(j[k]) && j[k].every(u => typeof u === 'string')))) {
       throw new Error(`Invalid optional fields on job ${j.id}.`);
     }
+    const tokens = v => Number.isSafeInteger(v) && v >= 0;
+    if (j.usage !== undefined && j.usage !== null && !(isObject(j.usage) && tokens(j.usage.input_tokens) && tokens(j.usage.output_tokens))) {
+      throw new Error(`Invalid usage on job ${j.id}.`);
+    }
     ids.add(j.id);
   }
+  if (state.host !== undefined && !['claude', 'codex'].includes(state.host)) throw new Error('host is claude or codex.');
 }
 
 const labels = {
@@ -101,6 +106,8 @@ export function renderReport(state) {
   const lines = [
     `# Autopilot raporu — ${state.run}`,
     '',
+    `Çalıştıran: ${state.host === 'codex' ? 'Codex' : 'Claude Code'}`,
+    '',
     `Biten ${by('done').length} · İnceleme ${by('needs_review').length} · Duran ${by('stopped', 'failed').length} · ` +
       `Bekleyen ${by('queued', 'running', 'waiting_limit').length} · Sana kaldı ${left.length} · Limit beklemesi ${state.limit_waits.length} kez` +
       (state.limit_waits.length ? ` (toplam ${duration(waited)})` : ''),
@@ -112,6 +119,7 @@ export function renderReport(state) {
       const model = [j.model, j.effort].filter(Boolean).join('/');
       const parts = [j.branch ?? '—', model && j.model_reason ? `${model} (${j.model_reason})` : model].filter(Boolean);
       let line = `- [${labels[j.status]}] ${j.title} — ${parts.join(' · ')}`;
+      if (state.host === 'codex') line += ` · token: ${j.usage ? j.usage.input_tokens + j.usage.output_tokens : 'ölçülmedi'}`;
       if (j.assumptions) line += ` · varsayım ${j.assumptions}`;
       if (j.unverified?.length) line += ` · doğrulanmayan: ${j.unverified.join(', ')}`;
       if (j.failed?.length) line += ` · başarısız: ${j.failed.join(', ')}`;

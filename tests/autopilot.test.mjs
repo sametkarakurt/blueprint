@@ -126,3 +126,27 @@ test('the example state uses the sibling worktree path', () => {
   assert.equal(ex.worktree, `${ex.root}-autopilot`);
   assert.ok(ex.jobs.some(j => j.model_reason));
 });
+
+test('usage and host are validated', () => {
+  const ok = state([job('a', 'done', { usage: { input_tokens: 1000, output_tokens: 500 } }), job('b', 'done', { usage: null })]);
+  ok.host = 'codex';
+  assert.doesNotThrow(() => validateAutopilotState(ok));
+  assert.throws(() => validateAutopilotState(state([job('a', 'done', { usage: { input_tokens: -1, output_tokens: 0 } })])));
+  assert.throws(() => validateAutopilotState(state([job('a', 'done', { usage: { input_tokens: 1.5, output_tokens: 0 } })])));
+  const bad = state([job('a', 'done')]);
+  bad.host = 'x';
+  assert.throws(() => validateAutopilotState(bad));
+});
+
+test('the codex report names the host and token use', () => {
+  const st = state([job('a', 'done', { usage: { input_tokens: 1000, output_tokens: 500 } }), job('b', 'done', { usage: null })]);
+  st.host = 'codex';
+  const md = renderReport(st);
+  assert.match(md, /^Çalıştıran: Codex$/m);
+  assert.match(md, /· token: 1500$/m);
+  assert.match(md, /· token: ölçülmedi$/m);
+  delete st.host;
+  const plain = renderReport(st);
+  assert.match(plain, /^Çalıştıran: Claude Code$/m);
+  assert.doesNotMatch(plain, /token:/);
+});
