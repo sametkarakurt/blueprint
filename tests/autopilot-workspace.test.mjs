@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import {
   changedPaths, ensureWorktree, isDirty, mergeJob, saveWip, startJob, stateTracked, syncIn, syncOut,
   uncommitted,
-} from '../scripts/lib/autopilot-workspace.mjs';
+} from '../plugins/blueprint/scripts/lib/autopilot-workspace.mjs';
 
 const made = [];
 after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseEvents, detectClaudeLimit, backoffMinutes, sessionIdOf } from '../scripts/lib/claude-limit.mjs';
+import { parseEvents, detectClaudeLimit, backoffMinutes, sessionIdOf } from '../plugins/blueprint/scripts/lib/claude-limit.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fx = (name) => parseEvents(readFileSync(join(here, 'fixtures', 'claude-limit', `${name}.jsonl`), 'utf8'));

@@ -6,13 +6,13 @@ import {
 import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { openStateFile, readState, slugPattern, stateDirectory } from '../../plugins/blueprint/scripts/lib/state.mjs';
-import { buildQueue, renderReport, validateAutopilotState } from '../../plugins/blueprint/scripts/lib/autopilot.mjs';
-import { statuses } from '../../plugins/blueprint/scripts/lib/goals.mjs';
-import { flowRunFile } from '../../plugins/blueprint/scripts/lib/flows.mjs';
+import { openStateFile, readState, slugPattern, stateDirectory } from './state.mjs';
+import { buildQueue, renderReport, validateAutopilotState } from './autopilot.mjs';
+import { statuses } from './goals.mjs';
+import { flowRunFile } from './flows.mjs';
 import { stateTracked } from './autopilot-workspace.mjs';
 
-const GOAL_STATUS = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'plugins', 'blueprint', 'scripts', 'goal-status.mjs');
+const GOAL_STATUS = join(dirname(fileURLToPath(import.meta.url)), '..', 'goal-status.mjs');
 
 // Risky, cross-stack and large work never reaches the queue, so one Feature job is a single focused build.
 export const FEATURE = { model: 'sonnet', effort: 'medium', reason: 'Feature işi: tek uygulama, orta kapsam' };

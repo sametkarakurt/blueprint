@@ -66,7 +66,7 @@ Her yeni Build veya Feature için ayrı sohbet aç. Aynı işle ilgili düzeltme
 Önce `/blueprint:goals` ile listeyi çıkar. Sonra terminalde çalıştır:
 
 ```sh
-node "<plugin-root>/scripts/autopilot.mjs" --root "<proje>"
+node "<plugin-root>/plugins/blueprint/scripts/autopilot.mjs" --root "<proje>"
 ```
 
 - İşler ayrı bir çalışma kopyasında, `blueprint/autopilot-<tarih>` gece dalında toplanır. Main'e ve senin çalışma kopyana dokunmaz, hiçbir şey push edilmez ya da main'e birleştirilmez.

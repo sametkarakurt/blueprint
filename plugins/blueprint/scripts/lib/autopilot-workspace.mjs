@@ -6,7 +6,7 @@ import {
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { openStateFile, readState, stateDirectory } from '../../plugins/blueprint/scripts/lib/state.mjs';
+import { openStateFile, readState, stateDirectory } from './state.mjs';
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const JOURNALS = ['metrics.jsonl', 'goals.jsonl'];

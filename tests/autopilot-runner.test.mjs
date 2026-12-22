@@ -9,7 +9,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
-const runner = join(repoRoot, 'scripts/autopilot.mjs');
+const runner = join(repoRoot, 'plugins/blueprint/scripts/autopilot.mjs');
 const fake = join(repoRoot, 'tests/fixtures/fake-claude.mjs');
 const GOALS = [['sifre-sifirlama', 'Şifre sıfırlama'], ['favoriler', 'Favori tarifler'], ['arama', 'Arama']];
 

@@ -9,8 +9,8 @@ import { existsSync, lstatSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { isMain, readState } from '../plugins/blueprint/scripts/lib/state.mjs';
-import { riskyPaths } from '../plugins/blueprint/scripts/lib/autopilot.mjs';
+import { isMain, readState } from './lib/state.mjs';
+import { riskyPaths } from './lib/autopilot.mjs';
 import { backoffMinutes, detectClaudeLimit, parseEvents } from './lib/claude-limit.mjs';
 import {
   changedPaths, dirtyPaths, ensureWorktree, isDirty, jobTaken, mergeJob, saveWip, startJob, syncIn, syncOut, uncommitted,
@@ -21,7 +21,7 @@ import {
 } from './lib/autopilot-runner.mjs';
 
 const SCRIPT = fileURLToPath(import.meta.url);
-const MEASURE = join(dirname(SCRIPT), 'measure.mjs');
+const MEASURE = join(dirname(SCRIPT), '..', '..', '..', 'scripts', 'measure.mjs');
 const MAX_FAILURES = 3;
 // Failures this quick with no result.json look like a limit message the detector could not read.
 const FAST_MS = 5 * 60000;
