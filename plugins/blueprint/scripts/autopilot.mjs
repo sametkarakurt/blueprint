@@ -15,7 +15,7 @@ import { riskyPaths } from './lib/autopilot.mjs';
 import { backoffMinutes } from './lib/claude-limit.mjs';
 import { hostFor } from './lib/autopilot-host.mjs';
 import {
-  changedPaths, commitJob, dirtyPaths, ensureWorktree, isDirty, jobTaken, mergeJob, saveWip, startJob, syncIn, syncOut, uncommitted,
+  changedPaths, commitJob, dirtyPaths, disableHooks, ensureWorktree, isDirty, jobTaken, mergeJob, saveWip, startJob, syncIn, syncOut, uncommitted,
 } from './lib/autopilot-workspace.mjs';
 import {
   Exit, lastLine, freshQueue, git, iso, localDate, openStore, otherRunner, parseArgs, pause, preflight, say, switchTo, takeLock,
@@ -49,7 +49,7 @@ const STOP_GRACE_MS = 2000;
 // The host decides which events are kept: tool output never decides a limit.
 function runAgent(ctx, args, onSession) {
   return new Promise(resolve => {
-    const child = spawn(ctx.host.bin(), args, { cwd: ctx.worktree, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(ctx.host.bin(), args, { cwd: ctx.worktree, env: ctx.agentEnv, stdio: ['ignore', 'pipe', 'pipe'] });
     current = child;
     const events = [];
     let buffer = '';
@@ -172,10 +172,10 @@ function finish(ctx, job, result, why, fast = false) {
       reason = typeof result.stop_reason === 'string' && result.stop_reason.trim() ? result.stop_reason : 'durdu (neden yazılmadı)';
     } else reason = `sonuç: ${String(result.outcome).slice(0, 80)}`;
   }
-  // A host whose agent cannot commit gets its verified work committed here, with the project's hooks.
-  let hookFailed = false;
+  // A host whose agent cannot commit gets its verified work committed here, without project hooks.
+  let commitFailed = false;
   if (status === 'done' && !job.failed?.length && !job.unverified?.length && !ctx.host.commitsItself) {
-    hookFailed = commitJob(worktree, job.id, job.title.replace(/\s+/g, ' ').trim()) === 'hook-failed';
+    commitFailed = commitJob(worktree, job.id, job.title.replace(/\s+/g, ' ').trim()) === 'failed';
   }
   const leftovers = saveWip(worktree, job.id);
   if (status === 'done') {
@@ -183,7 +183,7 @@ function finish(ctx, job, result, why, fast = false) {
     // Only verified work reaches the night branch: a failed or unverifiable criterion needs a person.
     if (job.failed?.length) [status, reason] = ['needs_review', `başarısız kriterler: ${job.failed.join(', ')}`];
     else if (job.unverified?.length) [status, reason] = ['needs_review', `doğrulanmayan kriterler: ${job.unverified.join(', ')}`];
-    else if (hookFailed) [status, reason] = ['needs_review', 'commit kancası başarısız'];
+    else if (commitFailed) [status, reason] = ['needs_review', 'commit atılamadı'];
     else if (leftovers) [status, reason] = ['needs_review', 'commit\'lenmemiş değişiklik kaldı (wip commit\'i)'];
     else if (risky.length) [status, reason] = ['needs_review', `riskli dosyalar: ${risky.join(', ')}`];
     else if (mergeJob(worktree, night, job.branch) === 'conflict') [status, reason] = ['needs_review', 'çakışma: gece dalına birleştirilemedi'];
@@ -410,7 +410,10 @@ export async function main(argv) {
   // defaultModel is not saved: a restarted run tries the host's model once more.
   const ctx = {
     root, host, store, state: null, unreadWaits: 0, fastFails: [], afterGoals: false, defaultModel: false, extraAllowed: store.allowedTools(),
+    agentEnv: { ...process.env },
   };
+  // After agentEnv is copied: only the runner's own git loses the hooks, not the project's checks in the sandbox.
+  if (!host.commitsItself) disableHooks();
   ctx.save = () => store.write(ctx.state);
   const stop = (signal, code) => () => {
     if (stopping) return;

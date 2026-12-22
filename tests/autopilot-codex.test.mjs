@@ -131,22 +131,20 @@ test('a rejected codex model falls back to the account default once', () => {
   assert.match(readFileSync(join(userState, 'autopilot', 'runner.log'), 'utf8'), /model reddedildi, Codex varsayılanı kullanılıyor/);
 });
 
-test('a codex job whose commit hook fails needs review', () => {
-  const hooks = join(parent, 'failing-hooks');
+test('no project hook runs during a codex run, so a failing hook does not block the job', () => {
+  const hooks = join(parent, 'project-hooks');
+  const ran = join(parent, 'hook-ran.txt');
   write(join(hooks, 'pre-commit'), '#!/bin/sh\nexit 1\n');
-  spawnSync('chmod', ['+x', join(hooks, 'pre-commit')]);
+  const others = ['prepare-commit-msg', 'commit-msg', 'post-commit', 'post-checkout', 'pre-merge-commit', 'post-merge'];
+  for (const name of others) write(join(hooks, name), `#!/bin/sh\necho ${name} >> "${ran}"\n`);
+  for (const name of ['pre-commit', ...others]) spawnSync('chmod', ['+x', join(hooks, name)]);
   git(root, 'config', 'core.hooksPath', hooks);
   const r = run('ok,ok,goals');
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.deepEqual(jobs().map(j => [j.status, j.reason]), [
-    ['needs_review', 'commit kancası başarısız'], ['needs_review', 'commit kancası başarısız'],
-  ]);
-  assert.deepEqual(subjects('blueprint/sifre-sifirlama'), ['wip: autopilot sifre-sifirlama']);
-  assert.ok(files('blueprint/sifre-sifirlama').includes('src/sifre-sifirlama.txt'));
-  assert.equal(mergesOnNight(), 0);
-  // The next job started from a clean worktree.
-  assert.equal(calls().length, 3);
-  assert.deepEqual(subjects('blueprint/favoriler'), ['wip: autopilot favoriler']);
+  assert.deepEqual(jobs().map(j => j.status), ['done', 'done']);
+  assert.equal(mergesOnNight(), 2);
+  assert.deepEqual(subjects('blueprint/sifre-sifirlama'), ['feat: Şifre sıfırlama']);
+  assert.ok(!existsSync(ran), existsSync(ran) ? readFileSync(ran, 'utf8') : '');
 });
 
 test('a done codex job with unverified criteria is not committed as feat', () => {

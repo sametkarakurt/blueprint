@@ -100,15 +100,27 @@ export function saveWip(worktree, slug) {
   return true;
 }
 
-// The runner commits a finished Codex job itself (Codex gets no commit permission). The project's hooks run;
-// when one fails the index is reset so the changes stay in the working tree for saveWip.
+// Codex can edit a project's hook scripts and their config, and the runner's git runs outside the sandbox. So no
+// project hook runs on Codex-written code: --no-verify alone still runs prepare-commit-msg and post-commit.
+const NO_HOOKS = ['core.hooksPath', '/dev/null'];
+
+// The same rule for every later git call of this process (switch, merge, wip commits), through git's own environment.
+export function disableHooks(env = process.env) {
+  const n = Number(env.GIT_CONFIG_COUNT) || 0;
+  env[`GIT_CONFIG_KEY_${n}`] = NO_HOOKS[0];
+  env[`GIT_CONFIG_VALUE_${n}`] = NO_HOOKS[1];
+  env.GIT_CONFIG_COUNT = String(n + 1);
+}
+
+// The runner commits a finished Codex job itself (Codex gets no commit permission), without project hooks.
+// When the commit fails the index is reset so the changes stay in the working tree for saveWip.
 export function commitJob(worktree, slug, title) {
   if (!isDirty(worktree)) return 'nothing';
   addJobWork(worktree);
-  const result = run(worktree, ['commit', '-q', '-m', `feat: ${title}\n\nBlueprint Autopilot (Codex) · ${slug}`], { allowFail: true });
+  const result = run(worktree, ['-c', NO_HOOKS.join('='), 'commit', '-q', '--no-verify', '-m', `feat: ${title}\n\nBlueprint Autopilot (Codex) · ${slug}`], { allowFail: true });
   if (result.status === 0) return 'committed';
   run(worktree, ['reset', '-q']);
-  return 'hook-failed';
+  return 'failed';
 }
 
 export function changedPaths(worktree, night, branch) {
