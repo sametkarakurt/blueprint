@@ -235,6 +235,22 @@ test('saveWip commits job files but not copied blueprint state', () => {
   assert.deepEqual(git(worktree, 'show', '--name-only', '--format=', branch).split('\n'), ['work.txt']);
 });
 
+test('saveWip excludes both state folders', () => {
+  for (const ignore of ['', '.claude/\n', '.codex/\n', '.claude/\n.codex/\n']) {
+    const root = repo();
+    write(join(root, '.gitignore'), ignore);
+    git(root, 'add', '.'); git(root, 'commit', '-q', '--allow-empty', '-m', 'ignore');
+    const { worktree, night } = ensureWorktree(root, 'main', DATE);
+    const branch = startJob(worktree, night, 'job-b');
+    write(join(worktree, '.claude/blueprint/x'), 'x\n');
+    write(join(worktree, '.codex/blueprint/y'), 'y\n');
+    assert.equal(saveWip(worktree, 'job-b'), false, `ignore: ${JSON.stringify(ignore)}`);
+    write(join(worktree, 'work.txt'), 'w\n');
+    assert.equal(saveWip(worktree, 'job-b'), true);
+    assert.deepEqual(git(worktree, 'show', '--name-only', '--format=', branch).split('\n'), ['work.txt']);
+  }
+});
+
 test('a missing worktree of our own is re-registered without pruning unrelated ones', () => {
   const root = repo();
   const other = join(dirname(root), 'baska');

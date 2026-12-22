@@ -30,14 +30,14 @@ export function riskyPaths(paths) {
 }
 
 // Missing and broken goals become Feature jobs in Goals order; risky ones are held.
-export function buildQueue(list, openFindings = {}) {
+export function buildQueue(list, openFindings = {}, command = '/blueprint:feature') {
   validateGoalList(list);
   const queue = [];
   const held = [];
   for (const g of list.goals) {
     if (g.status !== 'yok' && g.status !== 'yarım' && g.status !== 'hatalı') continue;
     const findings = g.status === 'yok' ? [] : openFindings[g.id] ?? [];
-    const base = `/blueprint:feature ${g.title} — kanıt: ${g.evidence}`;
+    const base = `${command} ${g.title} — kanıt: ${g.evidence}`;
     const request = `${base}${findings.length ? ` — açık bulgular: ${findings.join(', ')}` : ''} slug=${g.id} mod=otomatik`;
     const reason = riskReason(`${g.title} ${g.evidence} ${findings.join(' ')}`);
     const job = { id: g.id, title: g.title, request, status: reason ? 'held' : 'queued', attempts: 0 };

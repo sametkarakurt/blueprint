@@ -38,6 +38,11 @@ test('a half goal without findings is requested like a missing one', () => {
   assert.match(queue[0].request, /^\/blueprint:feature Öğün — kanıt: src\/Login\.tsx:31 slug=ogun mod=otomatik$/);
 });
 
+test('buildQueue uses the given command', () => {
+  const { queue } = buildQueue(list([g('ogun', 'yok', 2, 'Öğün')]), {}, '$blueprint:feature');
+  assert.equal(queue[0].request, '$blueprint:feature Öğün — kanıt: src/Login.tsx:31 slug=ogun mod=otomatik');
+});
+
 test('passed and present goals are not queued', () => {
   assert.equal(buildQueue(list([g('a', 'geçti', 3), g('b', 'var', 3)]), {}).queue.length, 0);
 });

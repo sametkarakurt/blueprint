@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Blueprint Autopilot runner: takes Goals' missing work one job at a time, runs each as a headless
-// `claude -p "/blueprint:feature … mod=otomatik"` session in its own worktree, waits out usage limits
-// and resumes the same session, merges finished jobs into one night branch and writes a report.
-//   node scripts/autopilot.mjs --root <project> [--base <branch>] [--dry-run]
+// agent session (`claude -p "/blueprint:feature … mod=otomatik"`) in its own worktree, waits out usage
+// limits and resumes the same session, merges finished jobs into one night branch and writes a report.
+//   node plugins/blueprint/scripts/autopilot.mjs --root <project> [--host claude|codex] [--base <branch>] [--dry-run]
 // Exit: 0 queue finished; 2 already running; 3 three failures in a row; 4 cannot start; 130 Ctrl-C.
 // Never touches the user's checkout or base branch; never pushes, rebases or opens PRs.
 import { existsSync, lstatSync, realpathSync } from 'node:fs';
@@ -11,17 +11,17 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { isMain, readState } from './lib/state.mjs';
 import { riskyPaths } from './lib/autopilot.mjs';
-import { backoffMinutes, detectClaudeLimit, parseEvents } from './lib/claude-limit.mjs';
+import { backoffMinutes } from './lib/claude-limit.mjs';
+import { hostFor } from './lib/autopilot-host.mjs';
 import {
   changedPaths, dirtyPaths, ensureWorktree, isDirty, jobTaken, mergeJob, saveWip, startJob, syncIn, syncOut, uncommitted,
 } from './lib/autopilot-workspace.mjs';
 import {
-  CONTINUE_PROMPT, Exit, FEATURE, GOALS_PROMPT, GOALS_RUN, LIMIT_PROMPT, claudeArgs, lastLine, freshQueue, git, iso,
-  localDate, openStore, parseArgs, pause, preflight, say, switchTo, takeLock,
+  Exit, lastLine, freshQueue, git, iso, localDate, openStore, parseArgs, pause, preflight, say, switchTo, takeLock,
 } from './lib/autopilot-runner.mjs';
 
 const SCRIPT = fileURLToPath(import.meta.url);
-const MEASURE = join(dirname(SCRIPT), '..', '..', '..', 'scripts', 'measure.mjs');
+const PLUGIN_ROOT = join(dirname(SCRIPT), '..');
 const MAX_FAILURES = 3;
 // Failures this quick with no result.json look like a limit message the detector could not read.
 const FAST_MS = 5 * 60000;
@@ -29,21 +29,21 @@ const LIMIT_MARGIN_MS = 2 * 60000;
 const ACTIVE = ['running', 'waiting_limit'];
 const OPEN = ['queued', ...ACTIVE];
 const LABELS = { done: 'bitti', needs_review: 'inceleme gerekiyor', stopped: 'durdu', failed: 'hata' };
-// A claude call that prints nothing for this long is waiting on something nobody will answer.
+// An agent call that prints nothing for this long is waiting on something nobody will answer.
 const IDLE_MS = Number(process.env.BLUEPRINT_AUTOPILOT_IDLE_MS) > 0 ? Number(process.env.BLUEPRINT_AUTOPILOT_IDLE_MS) : 90 * 60000;
 
-// ---- claude ----
+// ---- agent ----
 
 let current = null;
-// Set by the Ctrl-C handler. A claude child that dies with the same signal is not a crash.
+// Set by the Ctrl-C handler. An agent child that dies with the same signal is not a crash.
 let stopping = false;
 const STOP_GRACE_MS = 2000;
 
 // Streams stdout line by line so the session id is saved as soon as it appears.
-// Only result and assistant-error events are kept: tool output never decides a limit.
-function runClaude(cwd, args, onSession) {
+// The host decides which events are kept: tool output never decides a limit.
+function runAgent(ctx, args, onSession) {
   return new Promise(resolve => {
-    const child = spawn(process.env.BLUEPRINT_CLAUDE_BIN || 'claude', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(ctx.host.bin(), args, { cwd: ctx.worktree, stdio: ['ignore', 'pipe', 'pipe'] });
     current = child;
     const events = [];
     let buffer = '';
@@ -63,13 +63,12 @@ function runClaude(cwd, args, onSession) {
     };
     quiet();
     const take = line => {
-      const [event] = parseEvents(line);
-      if (!event) return;
-      if (!session && typeof event.session_id === 'string' && event.session_id) {
-        session = event.session_id;
+      const seen = ctx.host.take(line);
+      if (!session && seen.session) {
+        session = seen.session;
         onSession(session);
       }
-      if (event.type === 'result' || (event.type === 'assistant' && event.error)) events.push(event);
+      if (seen.keep) events.push(seen.keep);
     };
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', chunk => {
@@ -102,13 +101,15 @@ function runClaude(cwd, args, onSession) {
 
 // ---- the loop ----
 
-async function claude(ctx, prompt, settings, resume, onSession = () => {}) {
-  const res = await runClaude(ctx.worktree, claudeArgs(prompt, settings, resume, ctx.extraAllowed), onSession);
-  if (res.failure?.code === 'ENOENT') throw new Exit(4, 'claude komutu bulunamadı. Claude Code kurulu ve PATH\'te olmalı.');
+async function agent(ctx, prompt, settings, resume, onSession = () => {}) {
+  const { host } = ctx;
+  const args = host.args({ prompt, settings, resume, worktree: ctx.worktree, extraAllowed: ctx.extraAllowed });
+  const res = await runAgent(ctx, args, onSession);
+  if (res.failure?.code === 'ENOENT') throw new Exit(4, `${host.bin()} komutu bulunamadı. ${host.label} kurulu ve PATH'te olmalı.`);
   if (res.failure) throw res.failure;
-  const limit = detectClaudeLimit(res.events);
+  const limit = host.limit(res.events, res.stderr, new Date());
   if (!limit.limited) ctx.unreadWaits = 0;
-  return { ...res, limit };
+  return { ...res, limit, rejected: host.modelRejected(res.events, res.stderr) };
 }
 
 async function waitLimit(ctx, slug, resetAt) {
@@ -124,8 +125,8 @@ async function waitLimit(ctx, slug, resetAt) {
   await pause(ms);
 }
 
-function readResult(worktree, job) {
-  const path = join(worktree, '.claude', 'blueprint', 'features', job.id, 'result.json');
+function readResult(ctx, job) {
+  const path = join(ctx.worktree, ctx.host.stateDir, 'features', job.id, 'result.json');
   try {
     const info = lstatSync(path);
     if (!info.isFile() || info.mtimeMs < Date.parse(job.started_at)) return null;
@@ -161,7 +162,7 @@ function finish(ctx, job, result, why, fast = false) {
     else if (mergeJob(worktree, night, job.branch) === 'conflict') [status, reason] = ['needs_review', 'çakışma: gece dalına birleştirilemedi'];
   }
   switchTo(worktree, night);
-  syncOut(root, worktree, { slug: job.id });
+  syncOut(root, worktree, { slug: job.id, stateHost: ctx.host.stateHost });
   job.status = status;
   if (reason) job.reason = reason;
   else delete job.reason;
@@ -182,7 +183,7 @@ function hold(ctx, job, reason) {
 
 // Returns { limit } when the job must wait for the usage limit; otherwise the job is finished.
 async function runJob(ctx, job) {
-  const { root, worktree, night, store } = ctx;
+  const { root, worktree, night, store, host } = ctx;
   if (!job.branch) {
     // A new job starts from a clean night branch; it must not carry anything left in the worktree.
     if (ctx.afterGoals && isDirty(worktree)) keepGoalsLeftovers(ctx);
@@ -194,21 +195,21 @@ async function runJob(ctx, job) {
   }
   ctx.afterGoals = false;
   // Only a branch this run recorded may be reused; anything else of the same name is the user's.
-  if (!job.branch && jobTaken(root, job.id)) return hold(ctx, job, `dal/kayıt zaten var: blueprint/${job.id}`);
-  syncIn(root, worktree);
+  if (!job.branch && jobTaken(root, job.id, host.stateHost)) return hold(ctx, job, `dal/kayıt zaten var: blueprint/${job.id}`);
+  syncIn(root, worktree, host.stateHost);
   job.branch = startJob(worktree, night, job.id, { reuse: Boolean(job.branch) });
-  Object.assign(job, { model: FEATURE.model, effort: FEATURE.effort, model_reason: FEATURE.reason });
+  Object.assign(job, { model: host.feature.model, effort: host.feature.effort, model_reason: host.feature.reason });
   job.started_at ??= iso();
   let how = job.session_id ? (job.status === 'waiting_limit' ? 'limit' : 'continue') : 'fresh';
   let fast = true;
   for (;;) {
     const resume = how === 'fresh' ? null : job.session_id;
-    const prompt = how === 'fresh' ? job.request : how === 'limit' ? LIMIT_PROMPT : CONTINUE_PROMPT;
+    const prompt = how === 'fresh' ? host.featurePrompt(job.request) : how === 'limit' ? host.limitPrompt : host.continuePrompt;
     ctx.save();
     store.log(job.id, resume ? `sürdürülüyor ${resume}` : 'başladı');
     say(`${job.title}: ${resume ? 'sürdürülüyor' : 'başladı'} (${job.branch})`);
     const began = Date.now();
-    const res = await claude(ctx, prompt, FEATURE, resume, id => {
+    const res = await agent(ctx, prompt, host.feature, resume, id => {
       Object.assign(job, { session_id: id, status: 'running' });
       ctx.save();
       store.log(job.id, `oturum ${id}`);
@@ -219,7 +220,7 @@ async function runJob(ctx, job) {
       return { limit: res.limit };
     }
     if (Date.now() - began >= FAST_MS) fast = false;
-    const result = readResult(worktree, job);
+    const result = readResult(ctx, job);
     if (result) return finish(ctx, job, result);
     const why = res.idle ? `${Math.round(IDLE_MS / 60000)} dk sessiz kaldı, durduruldu` : res.code === 0 ? 'sonuç yok' : `çöktü (çıkış ${res.code})${lastLine(res.stderr) ? `: ${lastLine(res.stderr).slice(0, 160)}` : ''}`;
     if (job.attempts >= 1) return finish(ctx, job, null, why, fast);
@@ -236,22 +237,22 @@ async function runJob(ctx, job) {
 
 // Runs Goals in update mode and appends goals that are new to this run. True when there is new work.
 async function refreshGoals(ctx) {
-  const { root, worktree, night, state, store } = ctx;
+  const { root, worktree, night, state, store, host } = ctx;
   switchTo(worktree, night);
-  syncIn(root, worktree);
+  syncIn(root, worktree, host.stateHost);
   store.log('-', 'goals güncelleniyor');
   say('Kuyruk bitti; Goals güncelleniyor.');
   for (;;) {
-    const res = await claude(ctx, GOALS_PROMPT, GOALS_RUN, null);
+    const res = await agent(ctx, host.goalsPrompt(), host.goals, null);
     if (res.limit.limited) { await waitLimit(ctx, '-', res.limit.resetAt); continue; }
     if (res.code !== 0) store.log('-', `goals güncellemesi başarısız (çıkış ${res.code})`);
     break;
   }
   keepGoalsLeftovers(ctx);
   ctx.afterGoals = true;
-  syncOut(root, worktree, { goals: true });
+  syncOut(root, worktree, { goals: true, stateHost: host.stateHost });
   let built;
-  try { built = freshQueue(worktree, store.log); }
+  try { built = freshQueue(worktree, store.log, host); }
   catch (error) { store.log('-', `kuyruk kurulamadı: ${error.message}`); return false; }
   const known = new Set(state.jobs.map(j => j.id));
   const fresh = [...built.queue, ...built.held].filter(j => !known.has(j.id));
@@ -327,9 +328,9 @@ function salvage(state, root, store) {
   }
 }
 
-function measure(root, store) {
+function measure(root, store, host) {
   const r = spawnSync(process.execPath,
-    [MEASURE, 'record-autopilot', '--root', root, '--run', 'autopilot/state.json', '--unmeasured'], { encoding: 'utf8' });
+    [host.measureScript, 'record-autopilot', '--root', root, '--run', 'autopilot/state.json', '--unmeasured'], { encoding: 'utf8' });
   store.log('-', r.status === 0 ? 'ölçüm kaydedildi' : 'ölçüm kaydedilemedi');
 }
 
@@ -352,10 +353,11 @@ function caffeinated(argv) {
 
 export async function main(argv) {
   const opts = parseArgs(argv);
-  const root = preflight(opts.root);
+  const host = hostFor(opts.host, { pluginRoot: PLUGIN_ROOT });
+  const root = preflight(opts.root, host);
   const dirty = uncommitted(root);
   if (opts.dryRun) {
-    const { queue, held } = freshQueue(root, (slug, event) => say(`Uyarı: ${event}`));
+    const { queue, held } = freshQueue(root, (slug, event) => say(`Uyarı: ${event}`), host);
     if (dirty.length) say(`Uyarı: commit'lenmemiş ${dirty.length} değişiklik var; gece dalı son commit'ten açılır, bunlar işlere geçmez.`);
     say(`Kuyruk (${queue.length}):`);
     for (const j of queue) say(`- ${j.id} · ${j.title}`);
@@ -371,9 +373,9 @@ export async function main(argv) {
       say('Uyarı: caffeinate başlatılamadı; bilgisayarın uykuya geçmediğinden emin ol.');
     } else say('Uyarı: bu sistemde uyku engellenmiyor; bilgisayarın uykuya geçmediğinden emin ol.');
   }
-  const store = openStore(root);
+  const store = openStore(root, host);
   const release = takeLock(store);
-  const ctx = { root, store, state: null, unreadWaits: 0, fastFails: [], afterGoals: false, extraAllowed: store.allowedTools() };
+  const ctx = { root, host, store, state: null, unreadWaits: 0, fastFails: [], afterGoals: false, extraAllowed: store.allowedTools() };
   ctx.save = () => store.write(ctx.state);
   const stop = (signal, code) => () => {
     if (stopping) return;
@@ -382,7 +384,7 @@ export async function main(argv) {
     try {
       if (ctx.state) {
         ctx.save();
-        measure(root, store);
+        measure(root, store, host);
       }
       store.log('-', `durduruldu (${signal})`);
     } catch { /* exit anyway */ }
@@ -408,12 +410,12 @@ export async function main(argv) {
     }
     const { worktree, night } = ensureWorktree(root, base, date);
     Object.assign(ctx, { worktree, night });
-    syncIn(root, worktree);
+    syncIn(root, worktree, host.stateHost);
     if (resuming) {
       state.consecutive_failures = 0;
       store.log('-', `sürdürülüyor ${state.run}`);
     } else {
-      const { queue, held } = freshQueue(worktree, store.log);
+      const { queue, held } = freshQueue(worktree, store.log, host);
       state = {
         run: `autopilot-${date}`, root, base, night_branch: night, worktree, started_at: iso(),
         consecutive_failures: 0, limit_waits: [], jobs: [...queue, ...held],
@@ -425,10 +427,10 @@ export async function main(argv) {
     say(`Autopilot: gece dalı ${night}, çalışma kopyası ${worktree}. Rapor: ${join(store.dir, 'report.md')}`);
     try { await loop(ctx); }
     catch (error) {
-      if (error instanceof Exit && error.code === 3) measure(root, store);
+      if (error instanceof Exit && error.code === 3) measure(root, store, host);
       throw error;
     }
-    measure(root, store);
+    measure(root, store, host);
     store.log('-', 'bitti');
     say(`Kuyruk bitti. Rapor: ${join(store.dir, 'report.md')}`);
     return 0;
