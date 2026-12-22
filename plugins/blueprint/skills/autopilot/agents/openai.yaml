@@ -1,0 +1,6 @@
+interface:
+  display_name: "Blueprint Autopilot"
+  short_description: "Gece kuyruğunu göster ve gözetimsiz çalıştırıcıyı başlatacak komutu ver"
+  default_prompt: '$blueprint:autopilot ile gece kuyruğunu göster.'
+policy:
+  allow_implicit_invocation: false

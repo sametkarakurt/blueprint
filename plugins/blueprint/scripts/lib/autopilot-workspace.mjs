@@ -6,7 +6,7 @@ import {
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { openStateFile, readState, stateDirectory } from '../../plugins/blueprint/scripts/lib/state.mjs';
+import { openStateFile, readState, stateDirectory } from './state.mjs';
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const JOURNALS = ['metrics.jsonl', 'goals.jsonl'];
@@ -25,8 +25,11 @@ const lineList = text => text.split('\n').filter(Boolean);
 const branchExists = (dir, name) =>
   run(dir, ['rev-parse', '--verify', '--quiet', `refs/heads/${name}`], { allowFail: true }).status === 0;
 
-export function stateTracked(root) {
-  return out(root, ['ls-files', '--', '.claude/blueprint']).length > 0;
+// stateHost names the Blueprint state folder: 'claude' → .claude/blueprint, 'codex' → .codex/blueprint.
+const STATE_FOLDERS = ['.claude/blueprint', '.codex/blueprint'];
+
+export function stateTracked(root, stateHost = 'claude') {
+  return out(root, ['ls-files', '--', `.${stateHost}/blueprint`]).length > 0;
 }
 
 export function uncommitted(root) {
@@ -56,9 +59,9 @@ export function ensureWorktree(root, base, date) {
 }
 
 // True when blueprint/<slug> or the user's features/<slug>/ already exists: a new job must not reuse either.
-export function jobTaken(root, slug) {
+export function jobTaken(root, slug, stateHost = 'claude') {
   if (!SLUG.test(slug)) throw new Error(`Invalid job slug: ${slug}`);
-  return branchExists(root, `blueprint/${slug}`) || existsSync(join(root, '.claude', 'blueprint', 'features', slug));
+  return branchExists(root, `blueprint/${slug}`) || existsSync(join(root, `.${stateHost}`, 'blueprint', 'features', slug));
 }
 
 // reuse: the branch was created by this run (resume or retry). Any other existing branch is never switched to.
@@ -72,8 +75,8 @@ export function startJob(worktree, night, slug, { reuse = false } = {}) {
   return branch;
 }
 
-// Copied Blueprint state is never job work, so it does not count as dirty or get committed.
-const NOT_STATE = ['--', '.', ':(exclude).claude/blueprint'];
+// Copied Blueprint state of either host is never job work, so it does not count as dirty or get committed.
+const NOT_STATE = ['--', '.', ...STATE_FOLDERS.map(f => `:(exclude)${f}`)];
 
 export function dirtyPaths(worktree) {
   return lineList(run(worktree, ['status', '--porcelain', ...NOT_STATE]).stdout);
@@ -83,14 +86,41 @@ export function isDirty(worktree) {
   return dirtyPaths(worktree).length > 0;
 }
 
+// `add -A` for job work only. An exclude pathspec naming an ignored path makes `git add` exit 1; ignored state is never added anyway.
+function addJobWork(worktree) {
+  const ignored = f => run(worktree, ['check-ignore', '-q', f], { allowFail: true }).status === 0;
+  run(worktree, ['add', '-A', '--', '.', ...STATE_FOLDERS.filter(f => !ignored(f)).map(f => `:(exclude)${f}`)]);
+}
+
 export function saveWip(worktree, slug) {
   if (!isDirty(worktree)) return false;
-  // An exclude pathspec naming an ignored path makes `git add` exit 1; ignored state is never added anyway.
-  const ignored = run(worktree, ['check-ignore', '-q', '.claude/blueprint'], { allowFail: true }).status === 0;
-  run(worktree, ['add', '-A', ...(ignored ? ['--', '.'] : NOT_STATE)]);
+  addJobWork(worktree);
   // --no-verify: a salvage commit on a job branch that never reaches the night branch; an unattended hook failure must not crash the runner.
   run(worktree, ['commit', '-q', '--no-verify', '-m', `wip: autopilot ${slug}`]);
   return true;
+}
+
+// Codex can edit a project's hook scripts and their config, and the runner's git runs outside the sandbox. So no
+// project hook runs on Codex-written code: --no-verify alone still runs prepare-commit-msg and post-commit.
+const NO_HOOKS = ['core.hooksPath', '/dev/null'];
+
+// The same rule for every later git call of this process (switch, merge, wip commits), through git's own environment.
+export function disableHooks(env = process.env) {
+  const n = Number(env.GIT_CONFIG_COUNT) || 0;
+  env[`GIT_CONFIG_KEY_${n}`] = NO_HOOKS[0];
+  env[`GIT_CONFIG_VALUE_${n}`] = NO_HOOKS[1];
+  env.GIT_CONFIG_COUNT = String(n + 1);
+}
+
+// The runner commits a finished Codex job itself (Codex gets no commit permission), without project hooks.
+// When the commit fails the index is reset so the changes stay in the working tree for saveWip.
+export function commitJob(worktree, slug, title) {
+  if (!isDirty(worktree)) return 'nothing';
+  addJobWork(worktree);
+  const result = run(worktree, ['-c', NO_HOOKS.join('='), 'commit', '-q', '--no-verify', '-m', `feat: ${title}\n\nBlueprint Autopilot (Codex) · ${slug}`], { allowFail: true });
+  if (result.status === 0) return 'committed';
+  run(worktree, ['reset', '-q']);
+  return 'failed';
 }
 
 export function changedPaths(worktree, night, branch) {
@@ -112,8 +142,8 @@ export function mergeJob(worktree, night, branch) {
 
 // ---- state sync (copy, never link) ----
 
-const stateDir = (root, parts, create) => {
-  try { return stateDirectory(root, parts, create, 'claude'); }
+const stateDir = (root, parts, create, stateHost) => {
+  try { return stateDirectory(root, parts, create, stateHost); }
   catch (error) { if (!create && error.code === 'ENOENT') return null; throw error; }
 };
 
@@ -144,8 +174,8 @@ function lineCount(path) {
   catch (error) { if (error.code === 'ENOENT') return 0; throw error; }
 }
 
-function readCounters(root) {
-  const dir = stateDir(root, ['autopilot'], false);
+function readCounters(root, stateHost) {
+  const dir = stateDir(root, ['autopilot'], false, stateHost);
   if (!dir) return {};
   try {
     const parsed = JSON.parse(readState(join(dir, 'sync.json')));
@@ -156,8 +186,8 @@ function readCounters(root) {
   }
 }
 
-function writeCounters(root, counters) {
-  const dir = stateDir(root, ['autopilot'], true);
+function writeCounters(root, counters, stateHost) {
+  const dir = stateDir(root, ['autopilot'], true, stateHost);
   const file = openStateFile(join(dir, 'sync.json'), constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC);
   try { writeSync(file, JSON.stringify(counters, null, 2) + '\n'); } finally { closeSync(file); }
 }
@@ -171,28 +201,28 @@ function appendLines(path, text) {
   } finally { closeSync(file); }
 }
 
-export function syncIn(root, worktree) {
-  const from = stateDir(root, [], false);
-  const to = stateDir(worktree, [], true);
+export function syncIn(root, worktree, stateHost = 'claude') {
+  const from = stateDir(root, [], false, stateHost);
+  const to = stateDir(worktree, [], true, stateHost);
   if (from) {
     for (const name of ['profile.md', 'design-notes.md', 'goals', 'flows']) copyPath(join(from, name), join(to, name));
   }
-    const counters = readCounters(root);
+  const counters = readCounters(root, stateHost);
   // Keep an existing counter: lines written by an earlier job whose syncOut never ran must still go out.
   for (const name of JOURNALS) if (!Number.isSafeInteger(counters[name])) counters[name] = lineCount(join(to, name));
-  writeCounters(root, counters);
+  writeCounters(root, counters, stateHost);
 }
 
-export function syncOut(root, worktree, { slug, goals = false } = {}) {
-  const from = stateDir(worktree, [], false);
+export function syncOut(root, worktree, { slug, goals = false, stateHost = 'claude' } = {}) {
+  const from = stateDir(worktree, [], false, stateHost);
   if (!from) return;
-  const to = stateDir(root, [], true);
+  const to = stateDir(root, [], true, stateHost);
   if (slug) {
     if (!SLUG.test(slug)) throw new Error(`Invalid job slug: ${slug}`);
     copyPath(join(from, 'features', slug), join(to, 'features', slug));
   }
   if (goals) copyPath(join(from, 'goals'), join(to, 'goals'));
-  const counters = readCounters(root);
+  const counters = readCounters(root, stateHost);
   for (const name of JOURNALS) {
     let all;
     try { all = lineList(readState(join(from, name))); }
@@ -206,5 +236,5 @@ export function syncOut(root, worktree, { slug, goals = false } = {}) {
     }
     counters[name] = all.length;
   }
-  writeCounters(root, counters);
+  writeCounters(root, counters, stateHost);
 }

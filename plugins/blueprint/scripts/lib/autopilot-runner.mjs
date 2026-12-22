@@ -1,37 +1,25 @@
-// Helpers for the Blueprint Autopilot runner (scripts/autopilot.mjs): start checks, the Goals queue,
-// runner files (state.json, report.md, runner.log, runner.lock) and `claude -p` arguments.
+// Helpers for the Blueprint Autopilot runner (plugins/blueprint/scripts/autopilot.mjs --host claude|codex):
+// start checks, the Goals queue and runner files (state.json, report.md, runner.log, runner.lock).
+// Everything specific to one agent CLI lives in autopilot-host.mjs and arrives here as `host`.
 import {
   closeSync, constants, lstatSync, readdirSync, realpathSync, renameSync, unlinkSync, writeSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { openStateFile, readState, slugPattern, stateDirectory } from '../../plugins/blueprint/scripts/lib/state.mjs';
-import { buildQueue, renderReport, validateAutopilotState } from '../../plugins/blueprint/scripts/lib/autopilot.mjs';
-import { statuses } from '../../plugins/blueprint/scripts/lib/goals.mjs';
-import { flowRunFile } from '../../plugins/blueprint/scripts/lib/flows.mjs';
+import { openStateFile, readState, slugPattern, stateDirectory } from './state.mjs';
+import { buildQueue, renderReport, validateAutopilotState } from './autopilot.mjs';
+import { statuses } from './goals.mjs';
+import { flowRunFile } from './flows.mjs';
 import { stateTracked } from './autopilot-workspace.mjs';
 
-const GOAL_STATUS = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'plugins', 'blueprint', 'scripts', 'goal-status.mjs');
-
-// Risky, cross-stack and large work never reaches the queue, so one Feature job is a single focused build.
-export const FEATURE = { model: 'sonnet', effort: 'medium', reason: 'Feature işi: tek uygulama, orta kapsam' };
-// Goals only updates Blueprint state; it must not commit onto the night branch. Sonnet matches the
-// `model: sonnet` frontmatter of commands/goals.md, which would override a cheaper --model anyway.
-export const GOALS_RUN = { model: 'sonnet', effort: 'low', deny: ['Bash(git add:*)', 'Bash(git commit:*)'] };
-export const ALLOWED = ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'Agent', 'Bash(git status:*)', 'Bash(git diff:*)', 'Bash(git add:*)',
-  'Bash(git commit:*)', 'Bash(git log:*)', 'Bash(node:*)', 'Bash(npm:*)', 'Bash(npx:*)', 'Bash(pnpm:*)', 'Bash(yarn:*)'];
-export const DISALLOWED = ['AskUserQuestion', 'Bash(git push:*)', 'Bash(git merge:*)', 'Bash(git rebase:*)', 'Bash(git checkout:*)',
-  'Bash(git switch:*)', 'Bash(git -C * push:*)', 'Bash(git -C * merge:*)', 'Bash(git -C * rebase:*)', 'Bash(git -C * checkout:*)',
-  'Bash(git -C * switch:*)', 'Bash(gh:*)', 'Bash(npm publish:*)', 'Bash(pnpm publish:*)', 'Bash(yarn publish:*)', 'Bash(npm login:*)',
-  'Bash(curl:*)', 'Bash(wget:*)', 'Bash(ssh:*)', 'Bash(scp:*)', 'Bash(rsync:*)'];
-export const LIMIT_PROMPT = 'Limit yenilendi. Aynı Blueprint işine kaldığın yerden, otomatik modda devam et.';
-export const CONTINUE_PROMPT = 'Önceki deneme yarıda kaldı. Aynı Blueprint işine kaldığın yerden, otomatik modda devam et.';
-export const GOALS_PROMPT = '/blueprint:goals mod=otomatik';
+const GOAL_STATUS = join(dirname(fileURLToPath(import.meta.url)), '..', 'goal-status.mjs');
 
 export class Exit extends Error {
   constructor(code, message) { super(message); this.code = code; }
 }
+
+export const USAGE = 'Kullanım: autopilot.mjs --root <proje> [--host claude|codex] [--base <dal>] [--dry-run]';
 
 export const iso = (ms = Date.now()) => new Date(ms).toISOString();
 export const say = text => process.stdout.write(text + '\n');
@@ -51,11 +39,11 @@ export function switchTo(worktree, branch) {
 }
 
 export function parseArgs(argv) {
-  const opts = { root: '.', base: null, dryRun: false };
+  const opts = { root: '.', host: 'claude', base: null, dryRun: false };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--dry-run') opts.dryRun = true;
-    else if ((argv[i] === '--root' || argv[i] === '--base') && argv[i + 1]) opts[argv[i].slice(2)] = argv[++i];
-    else throw new Exit(4, 'Kullanım: autopilot.mjs --root <proje> [--base <dal>] [--dry-run]');
+    else if (['--root', '--host', '--base'].includes(argv[i]) && argv[i + 1]) opts[argv[i].slice(2)] = argv[++i];
+    else throw new Exit(4, USAGE);
   }
   return opts;
 }
@@ -64,25 +52,25 @@ export function isFile(path) {
   try { return lstatSync(path).isFile(); } catch { return false; }
 }
 
-export function preflight(rootArg) {
+export function preflight(rootArg, host) {
   if (process.platform === 'win32') throw new Exit(4, 'Autopilot Windows\'ta çalışmaz; macOS veya Linux gerekir.');
   let root;
   try { root = realpathSync(rootArg); } catch { throw new Exit(4, `Proje klasörü bulunamadı: ${rootArg}`); }
   if (!git(root, ['rev-parse', '--show-toplevel']).ok) throw new Exit(4, `Proje bir git deposu değil: ${root}`);
-  if (stateTracked(root)) {
-    throw new Exit(4, '.claude/blueprint git\'te izleniyor; Autopilot başlamaz. Klasörü .gitignore\'a ekleyip izlemeden çıkar.');
+  if (stateTracked(root, host.stateHost)) {
+    throw new Exit(4, `${host.stateDir} git'te izleniyor; Autopilot başlamaz. Klasörü .gitignore'a ekleyip izlemeden çıkar.`);
   }
   let dir;
-  try { dir = stateDirectory(root, [], false, 'claude'); } catch { dir = null; }
-  if (!dir || !isFile(join(dir, 'profile.md'))) throw new Exit(4, 'Proje profili yok; önce /blueprint:build çalıştır.');
-  if (!isFile(join(dir, 'goals', 'list.json'))) throw new Exit(4, 'Goals listesi yok; önce /blueprint:goals çalıştır.');
+  try { dir = stateDirectory(root, [], false, host.stateHost); } catch { dir = null; }
+  if (!dir || !isFile(join(dir, 'profile.md'))) throw new Exit(4, `Proje profili yok; önce ${host.buildCommand} çalıştır.`);
+  if (!isFile(join(dir, 'goals', 'list.json'))) throw new Exit(4, `Goals listesi yok; önce ${host.goalsCommand} çalıştır.`);
   return root;
 }
 
 // ---- queue ----
 
-export function goalStatuses(dir, log) {
-  const r = spawnSync(process.execPath, [GOAL_STATUS, '--root', dir, '--state', '.claude/blueprint'], { encoding: 'utf8' });
+export function goalStatuses(dir, log, host) {
+  const r = spawnSync(process.execPath, [GOAL_STATUS, '--root', dir, '--state', host.stateDir], { encoding: 'utf8' });
   if (r.error || r.status !== 0) {
     log('-', `goal-status başarısız, kayıtlı durumlar kullanılıyor: ${lastLine(r.stderr || r.error?.message)}`);
     return {};
@@ -91,24 +79,24 @@ export function goalStatuses(dir, log) {
   return Object.fromEntries(r.stdout.split('\n').map(l => l.match(line)).filter(Boolean).map(m => [m[1], m[2]]));
 }
 
-export function latestFlowRun(dir, flow) {
+export function latestFlowRun(dir, flow, host) {
   try {
-    return readdirSync(stateDirectory(dir, ['flows', flow], false, 'claude')).filter(n => flowRunFile.test(n)).sort().at(-1) ?? null;
+    return readdirSync(stateDirectory(dir, ['flows', flow], false, host.stateHost)).filter(n => flowRunFile.test(n)).sort().at(-1) ?? null;
   } catch { return null; }
 }
 
-export function freshQueue(dir, log) {
-  const list = JSON.parse(readState(join(stateDirectory(dir, ['goals'], false, 'claude'), 'list.json')));
-  const found = goalStatuses(dir, log);
+export function freshQueue(dir, log, host) {
+  const list = JSON.parse(readState(join(stateDirectory(dir, ['goals'], false, host.stateHost), 'list.json')));
+  const found = goalStatuses(dir, log, host);
   const goals = (Array.isArray(list?.goals) ? list.goals : []).map(g => (found[g?.id] ? { ...g, status: found[g.id] } : g));
   const openFindings = {};
   for (const g of goals) {
     if (g.status !== 'yarım' && g.status !== 'hatalı') continue;
-    const runs = (Array.isArray(g.flows) ? g.flows : []).map(f => [f, latestFlowRun(dir, f)])
+    const runs = (Array.isArray(g.flows) ? g.flows : []).map(f => [f, latestFlowRun(dir, f, host)])
       .filter(([, run]) => run).map(([f, run]) => `flows/${f}/${run}`);
     if (runs.length) openFindings[g.id] = runs;
   }
-  return buildQueue({ ...list, goals }, openFindings);
+  return buildQueue({ ...list, goals }, openFindings, host.command);
 }
 
 // ---- runner files: state.json, report.md, runner.log, runner.lock ----
@@ -120,8 +108,8 @@ export function writeAtomic(path, text) {
   renameSync(tmp, path);
 }
 
-export function openStore(root) {
-  const dir = stateDirectory(root, ['autopilot'], true, 'claude');
+export function openStore(root, host) {
+  const dir = stateDirectory(root, ['autopilot'], true, host.stateHost);
   return {
     dir,
     read() {
@@ -162,6 +150,17 @@ export function alive(pid) {
   try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; }
 }
 
+const liveLock = held => Number.isSafeInteger(held?.pid) && held.pid > 0 && held.pid !== process.pid && alive(held.pid);
+
+// Both hosts drive the same sibling worktree, so a runner of the other host on this project blocks this one.
+// Read only: a missing state folder or lock means free.
+export function otherRunner(root, stateHost) {
+  let held;
+  try { held = JSON.parse(readState(join(stateDirectory(root, ['autopilot'], false, stateHost), 'runner.lock'))); }
+  catch { return null; }
+  return liveLock(held) ? held.pid : null;
+}
+
 export function takeLock(store) {
   const path = join(store.dir, 'runner.lock');
   for (let i = 0; i < 2; i++) {
@@ -175,20 +174,12 @@ export function takeLock(store) {
       if (error.code !== 'EEXIST') throw error;
       let held = null;
       try { held = JSON.parse(readState(path)); } catch { /* unreadable lock counts as dead */ }
-      if (Number.isSafeInteger(held?.pid) && held.pid > 0 && held.pid !== process.pid && alive(held.pid)) {
-        throw new Exit(2, `Autopilot zaten çalışıyor (pid ${held.pid}).`);
-      }
+      if (liveLock(held)) throw new Exit(2, `Autopilot zaten çalışıyor (pid ${held.pid}).`);
       try { unlinkSync(path); } catch (e) { if (e.code !== 'ENOENT') throw e; }
       store.log('-', `ölü kilit devralındı (pid ${held?.pid ?? '?'})`);
     }
   }
   throw new Exit(2, 'Autopilot kilidi alınamadı; başka bir çalıştırıcı başlıyor olabilir.');
-}
-
-export function claudeArgs(prompt, { model, effort, deny = [] }, resume, extraAllowed) {
-  return ['-p', prompt, ...(resume ? ['--resume', resume] : []), '--output-format', 'stream-json', '--verbose',
-    '--model', model, '--effort', effort, '--permission-mode', 'auto', '--permission-prompts', 'none',
-    '--allowedTools', ...ALLOWED, ...extraAllowed, '--disallowedTools', ...DISALLOWED, ...deny];
 }
 
 export function pause(ms) {

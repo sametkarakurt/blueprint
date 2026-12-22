@@ -9,7 +9,7 @@ import { validateGoalList, validateGoalsRun } from '../plugins/blueprint/scripts
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (path) => readFileSync(join(root, path), 'utf8');
 const json = (path) => JSON.parse(read(path));
-const skillNames = ['build', 'discover', 'feature', 'feature-review', 'flow-review', 'goals'];
+const skillNames = ['autopilot', 'build', 'discover', 'feature', 'feature-review', 'flow-review', 'goals'];
 const pluginRoot = 'plugins/blueprint';
 
 test('the Codex marketplace resolves the Blueprint manifest and all skills', () => {
@@ -36,6 +36,8 @@ test('the Codex marketplace resolves the Blueprint manifest and all skills', () 
   }
 });
 
+// Conscious exception: Autopilot (plugins/blueprint/scripts/autopilot.mjs --host codex) is the single deliberate
+// codex exec user, started only by the user from a terminal, never by a skill.
 test('only the active Codex session can write code through Blueprint', () => {
   const legacyPaths = [
     ...['.claude-plugin', 'commands', 'hooks'].map(dir => `${pluginRoot}/${dir}`),
@@ -85,7 +87,7 @@ test('all entry points share portable delegation, discovery and verification rul
 });
 
 test('every Codex skill requires a model and effort decision before project work', () => {
-  for (const name of skillNames) {
+  for (const name of skillNames.filter(n => n !== 'autopilot')) {
     const skill = read(`${pluginRoot}/skills/${name}/SKILL.md`);
     const gate = skill.match(/## Required model and effort check\n\n([\s\S]+?)(?=\n#)/)?.[1];
     assert.ok(gate, `${name} has no startup model check`);
@@ -101,6 +103,32 @@ test('every Codex skill requires a model and effort decision before project work
   assert.match(rules, /either setting differs or is unknown/);
   assert.match(rules, /verify the new turn/);
   assert.match(rules, /at most one automatic switch attempt/);
+});
+
+test('the Codex autopilot skill reports the model and never starts the runner', () => {
+  const skill = read(`${pluginRoot}/skills/autopilot/SKILL.md`);
+  assert.ok(skill.includes('--dry-run'));
+  assert.ok(skill.includes('--host codex'));
+  assert.match(skill, /never start/i);
+  assert.match(skill, /## Model and effort/);
+  assert.match(skill, /never ask/i);
+  assert.doesNotMatch(skill, /AskUserQuestion|request_user_input/);
+  assert.doesNotMatch(skill, /## Required model and effort check/);
+  assert.ok(!skill.trim().split('\n').at(-1).includes('$blueprint:feature'));
+});
+
+test('Codex feature and goals have an automatic mode', () => {
+  for (const name of ['feature', 'goals']) {
+    const skill = read(`${pluginRoot}/skills/${name}/SKILL.md`);
+    const section = skill.match(/## Automatic mode \(mod=otomatik\)\n([\s\S]+)$/)?.[1];
+    assert.ok(section, `${name} has no automatic mode`);
+    assert.match(section, /never commit|Never commit/i);
+    assert.match(section, /\.codex\/blueprint\//);
+  }
+  const feature = read(`${pluginRoot}/skills/feature/SKILL.md`).split('## Automatic mode (mod=otomatik)')[1];
+  for (const term of ['onay gerekiyor: ', 'testler geçmedi: ', 'unverified', 'failed', 'Varsayımlar', 'EPERM', 'stopped', 'slug=']) {
+    assert.ok(feature.includes(term), term);
+  }
 });
 
 test('literal Claude-style commands have a Codex routing fallback before project work', () => {

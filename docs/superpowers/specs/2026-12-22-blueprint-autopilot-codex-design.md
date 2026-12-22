@@ -50,7 +50,7 @@ Codex kullanan biri Autopilot'u baştan sona Codex içinde çalıştırabilsin: 
 ### Çalıştırıcı: `--host codex`
 
 - `--host claude|codex`. Varsayılan `claude` (mevcut komut değişmeden çalışır). Codex skill'i her zaman `--host codex` verir.
-- Durum klasörü host'a göre: `.claude/blueprint/` veya `.codex/blueprint/`. Kilit, `state.json`, `report.md`, Goals listesi, `features/<slug>/`, `sync.json` hepsi seçilen klasörde. İki host aynı projede aynı anda çalışabilir; ikisi de aynı kardeş worktree yolunu (`<root>/../<repo>-autopilot`) kullanacağı için ikincisi temel tasarımdaki kayıtlı-worktree korumasıyla başlamayı reddeder. Bu yeterli; ayrı yol gerekmez.
+- Durum klasörü host'a göre: `.claude/blueprint/` veya `.codex/blueprint/`. Kilit, `state.json`, `report.md`, Goals listesi, `features/<slug>/`, `sync.json` hepsi seçilen klasörde. İki host aynı projede aynı anda çalışamaz: ikisi de aynı kardeş worktree'yi (`<root>/../<repo>-autopilot`) kullanır ve kayıtlı-worktree koruması ikinciyi durdurmaz (yalnızca worktree'yi gece dalına geçirir). Bu yüzden çalıştırıcı kendi kilidini aldıktan sonra, git'e dokunmadan önce diğer host'un `runner.lock`'una salt okunur bakar (aynı canlılık kuralı; klasör ya da dosya yoksa serbest). Canlı bir pid varsa çıkış 2: `<Claude Code|Codex> Autopilot bu projede zaten çalışıyor (pid N); ikisi aynı anda çalışamaz.`
 - `.codex/blueprint` git'te izleniyorsa çalıştırıcı başlamaz (Claude'daki `.claude/blueprint` kuralının karşılığı).
 - Worktree, gece dalı, `blueprint/<slug>` iş dalları, risk kontrolü, birleştirme, `held`/`needs_review` kuralları değişmez.
 
@@ -69,6 +69,7 @@ codex exec --json -C <wt> -s workspace-write --skip-git-repo-check \
 
 - Çalıştırıcı her işten önce `<wt>/.codex/blueprint` klasörünün var olduğundan emin olur (yazılabilir kök yalnızca var olan klasörde işe yarıyor).
 - Oturum kimliği `--json` olay akışından okunur (oturumun başladığını bildiren olay). Sürdürme: `codex exec resume <id> --json … "<devam mesajı>"` — temel tasarımdaki "Limit yenilendi" ve "önceki deneme yarıda kaldı" metinleri aynen.
+- Her çağrı `-c mcp_servers={}` ve `-c approval_policy="never"` taşır: MCP sunucuları kutunun dışında çalışır. `{}` değerinin kullanıcı ayarını gerçekten temizlediği gerçek denemede doğrulanır.
 - stdin kapalı (`ignore`), 90 dakikalık sessizlik bekçisi ve Ctrl-C davranışı Claude'daki gibi.
 - Codex kutusunda onay istenecek bir şey olursa kimse yanıtlamaz; komut reddedilir. İşi bitiremeyen ret iş `stopped` olur.
 - **Skill çağrılmazsa yedek (benim kararım):** İstek metninin başında `$blueprint:feature` durur, ama hemen ardından açık bir yönerge gelir: "Önce `<plugin-root>/skills/feature/SKILL.md` dosyasını oku ve ona göre çalış." Böylece skill mekanizması `exec` içinde tetiklenmese de Codex aynı talimatları dosyadan okur. Goals çağrısı için aynısı `skills/goals/SKILL.md` ile. İlk gerçek denemede skill tetiklenirse bu satır zararsızdır.
@@ -85,7 +86,7 @@ codex exec --json -C <wt> -s workspace-write --skip-git-repo-check \
 Codex kutu içinden commit atamadığı için Feature otomatik modda commit atmaz. Oturum bittikten sonra çalıştırıcı:
 
 1. `result.json`'u okur (`.codex/blueprint/features/<slug>/result.json`).
-2. `outcome: done` ve `failed`/`unverified` boşsa, iş dalındaki değişiklikleri tek bir commit'le kaydeder. Hariç tutulanlar mevcut `NOT_STATE` kuralının iki host'a genişletilmiş hâli: `.claude/blueprint/` ve `.codex/blueprint/` (ikisi de, hangi host çalışıyor olursa olsun). Mesaj: `feat: <başlık>` + boş satır + `Blueprint Autopilot (Codex) · <slug>`. Proje kuralı algılanmaz; gece dalı zaten insan incelemesinden geçecek. Commit `--no-verify` kullanmaz; proje kancası başarısız olursa iş `needs_review` olur ve değişiklikler mevcut `saveWip` ile (`--no-verify`) `wip:` commit'i olarak saklanır. `saveWip` her şeyi commit'lediği için worktree temiz kalır ve sonraki işin dal açması engellenmez.
+2. `outcome: done` ve `failed`/`unverified` boşsa, iş dalındaki değişiklikleri tek bir commit'le kaydeder. Hariç tutulanlar mevcut `NOT_STATE` kuralının iki host'a genişletilmiş hâli: `.claude/blueprint/` ve `.codex/blueprint/` (ikisi de, hangi host çalışıyor olursa olsun). Mesaj: `feat: <başlık>` + boş satır + `Blueprint Autopilot (Codex) · <slug>`. Proje kuralı algılanmaz; gece dalı zaten insan incelemesinden geçecek. Commit `--no-verify` ve `core.hooksPath=/dev/null` ile atılır; Codex host'unda çalıştırıcının diğer git işlemleri de proje kancalarını çalıştırmaz. Neden: Codex kanca dosyalarını değiştirebilir ve çalıştırıcı kutunun dışındadır (son incelemede değişen karar). Commit başka bir nedenle atılamazsa iş `needs_review` olur (`commit atılamadı`) ve değişiklikler mevcut `saveWip` ile `wip:` commit'i olarak saklanır. `saveWip` her şeyi commit'lediği için worktree temiz kalır ve sonraki işin dal açması engellenmez.
 3. Sonra temel tasarımdaki risk-yolu kontrolü ve gece dalına `--no-ff` birleştirme gelir.
 4. Diğer sonuçlarda (stopped, failed, needs_review) değişiklikler bugünkü gibi `wip:` commit'iyle saklanır ve gece dalına girmez.
 
@@ -93,7 +94,7 @@ Claude host'unda davranış değişmez: Feature kendi commit'ini atar, çalışt
 
 ### Limit
 
-- `scripts/lib/codex-status.mjs` içindeki `detectLimit` / `errorLines` kullanılır (araç çıktısındaki "rate limit" metinleri sayılmaz kuralı korunur). `--json` olay akışındaki hata olayları da aynı ayrıştırıcıdan geçer.
+- `scripts/lib/codex-status.mjs` içindeki `detectLimit` / `errorLines` kullanılır (araç çıktısındaki "rate limit" metinleri sayılmaz kuralı korunur). `--json` olay akışındaki hata olayları da aynı ayrıştırıcıdan geçer. Çıkış 0 ile biten ve son olayı `turn.completed` olan çağrıda limit aranmaz.
 - Yenilenme saati okunursa +2 dk; okunamazsa veya geçmişteyse 30/60/120 dk geri çekilme; "3 hızlı sonuçsuz hata = olası limit" güvenlik ağı aynen.
 - `codex-status.mjs` bugün Claude tarafının (Claude Feature'ın Codex'e iş devretmesi) yardımcısı; `markLimited`/`isAvailable` durumu `~/.claude/blueprint` altında tutar. Codex host'u yalnızca ayrıştırıcıları (`detectLimit`, `errorLines`) kullanır; o durum dosyasına yazmaz ve okumaz. Limit bekleme durumu temel tasarımdaki gibi `state.json`'da tutulur.
 
@@ -103,7 +104,7 @@ Claude host'unda davranış değişmez: Feature kendi commit'ini atar, çalışt
 
 - Feature işleri: Sol (`gpt-6.2-sol`) / `medium`. Gerekçe satırı: "Feature işi: uygulama ve test, orta kapsam".
 - Goals güncellemesi (liste zaten var, yalnızca durumlar yenileniyor): Luna (`gpt-6-luna`) / `low`.
-- Hesap modeli kabul etmezse (`model_not_found`, `model_not_in_accessible_catalog` gibi, `run-codex.mjs`'teki `UNAVAILABLE_RE`) aynı çağrı bir kez `-m` olmadan, effort korunarak tekrarlanır. Bu tekrar işin deneme hakkından düşmez. Model o gecenin geri kalanı için "Codex varsayılanı" olarak hatırlanır ve raporda öyle yazılır.
+- Hesap modeli kabul etmezse (`model_not_found`, `model_not_in_accessible_catalog` gibi, `run-codex.mjs`'teki `UNAVAILABLE_RE`) aynı çağrı bir kez `-m` olmadan, effort korunarak tekrarlanır. Bu tekrar işin deneme hakkından düşmez. Reddedilen model o gecenin geri kalanı için model adına göre "Codex varsayılanı" olarak hatırlanır (Feature modelinin reddi Goals'ı etkilemez) ve raporda öyle yazılır.
 - Her iş için seçilen model ve gerekçe `state.json`'daki `model_reason`'a ve rapora yazılır.
 
 ### Feature ve Goals skill'lerine otomatik mod

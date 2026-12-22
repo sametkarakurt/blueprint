@@ -1,4 +1,5 @@
 {
+  "host": "claude",
   "run": "autopilot-2026-12-22",
   "root": "/Users/ornek/proje",
   "base": "main",

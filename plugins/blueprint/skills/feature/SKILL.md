@@ -50,3 +50,19 @@ Run `node "<plugin-root>/scripts/measure.mjs" record --result "features/<slug>/r
 Summarize the changes, tests, done criteria, blockers, and approved design decisions. Ask once whether to commit if the user has neither authorized nor declined a commit. After approval, stage only reviewed feature changes, verify the staged diff, and preserve user-staged changes. If user edits overlap the feature or staged changes would be included unintentionally, clarify the commit scope before proceeding. Treat pushing or opening a PR as separate actions requiring authorization.
 
 Continue same-feature fixes in this chat and refresh the result after verification. Start unrelated work in a new chat.
+
+## Automatic mode (mod=otomatik)
+
+Applies only when the request contains `mod=otomatik`; the Autopilot runner sends it in a headless session. The request then has the form `<title> — kanıt: <evidence>[ — açık bulgular: <paths>] slug=<slug> mod=otomatik`. Everything above still applies unless this section overrides it, including the model and effort check, which becomes report-only.
+- Use the `slug=<slug>` value as the slug, exactly as given: add no random hex suffix. The runner already checked out `blueprint/<slug>`; stay on it. Never create, switch or delete branches.
+- The model and effort check is report-only: state the active settings in one line, never offer a switch, never wait.
+- Ask no questions. For each open decision pick the recommended answer; with none, the narrowest reversible option that fits `.codex/blueprint/design-notes.md`. Write every pick under `## Varsayımlar` in the card as `- <soru> → <seçilen> (diğerleri: …; neden: …)`.
+- For screen changes, still write `mock.html` and pick the recommended option, but open no preview.
+- Approve the card yourself and set `AÇIK SORU: 0`. A decision that cannot be settled this way stops the job.
+- Do not edit `design-notes.md` (`Öğrenilen kararlar`): the runner replaces this copy before the next job. List decisions worth keeping in the card's `Varsayımlar` instead.
+- Stop without implementing when the work needs a risk approval (destructive migration, access change, personal data, payment, breaking change) or is cross-stack or large. Write `result.json` with `outcome: "stopped"` and a one-line Turkish `stop_reason` that starts with `onay gerekiyor: ` followed by the reason.
+- Never commit, stage, push, merge or open a PR; the runner commits a clean `done` job itself, so only write `result.json`. Use git for reading only (`status`, `diff`, `log`). Start no external job.
+- Write `.codex/blueprint/features/<slug>/result.json` during the run, even when stopped: `outcome` (`done` or `stopped`), `stop_reason` (when stopped), `mode: "otomatik"`, `assumptions` (the number of `Varsayımlar` lines), `unverified` (array of the done criteria that could not be verified, each as its criterion text) and `failed` (array of the done criteria whose check ran and did not pass). Then run `measure.mjs record` as usual.
+- A check the sandbox prevents (`EPERM`, no network) is not a failure: list that criterion in `unverified` with the reason, never in `failed`.
+- If any done criterion failed, write `outcome: "stopped"` with a `stop_reason` that starts with `testler geçmedi: ` followed by those criteria, and list them in `failed`. The runner merges only a `done` result whose `failed` and `unverified` are both empty; anything else waits for review.
+- Finish with a 3-line report: outcome, assumptions, unverified criteria. Skip the commit question.

@@ -1,13 +1,13 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import {
-  changedPaths, ensureWorktree, isDirty, mergeJob, saveWip, startJob, stateTracked, syncIn, syncOut,
+  changedPaths, commitJob, ensureWorktree, isDirty, mergeJob, saveWip, startJob, stateTracked, syncIn, syncOut,
   uncommitted,
-} from '../scripts/lib/autopilot-workspace.mjs';
+} from '../plugins/blueprint/scripts/lib/autopilot-workspace.mjs';
 
 const made = [];
 after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
@@ -29,6 +29,9 @@ function repo() {
   git(root, 'config', 'user.name', 'Test');
   git(root, 'config', 'user.email', 'test@example.com');
   git(root, 'config', 'commit.gpgsign', 'false');
+  // An empty hooks folder: the machine's global core.hooksPath must never run in tests.
+  mkdirSync(join(parent, 'no-hooks'));
+  git(root, 'config', 'core.hooksPath', join(parent, 'no-hooks'));
   write(join(root, '.gitignore'), '.claude/\n');
   write(join(root, 'a.txt'), 'one\ntwo\nthree\n');
   git(root, 'add', '.'); git(root, 'commit', '-q', '-m', 'first');
@@ -235,6 +238,22 @@ test('saveWip commits job files but not copied blueprint state', () => {
   assert.deepEqual(git(worktree, 'show', '--name-only', '--format=', branch).split('\n'), ['work.txt']);
 });
 
+test('saveWip excludes both state folders', () => {
+  for (const ignore of ['', '.claude/\n', '.codex/\n', '.claude/\n.codex/\n']) {
+    const root = repo();
+    write(join(root, '.gitignore'), ignore);
+    git(root, 'add', '.'); git(root, 'commit', '-q', '--allow-empty', '-m', 'ignore');
+    const { worktree, night } = ensureWorktree(root, 'main', DATE);
+    const branch = startJob(worktree, night, 'job-b');
+    write(join(worktree, '.claude/blueprint/x'), 'x\n');
+    write(join(worktree, '.codex/blueprint/y'), 'y\n');
+    assert.equal(saveWip(worktree, 'job-b'), false, `ignore: ${JSON.stringify(ignore)}`);
+    write(join(worktree, 'work.txt'), 'w\n');
+    assert.equal(saveWip(worktree, 'job-b'), true);
+    assert.deepEqual(git(worktree, 'show', '--name-only', '--format=', branch).split('\n'), ['work.txt']);
+  }
+});
+
 test('a missing worktree of our own is re-registered without pruning unrelated ones', () => {
   const root = repo();
   const other = join(dirname(root), 'baska');
@@ -247,4 +266,53 @@ test('a missing worktree of our own is re-registered without pruning unrelated o
   assert.equal(git(again.worktree, 'branch', '--show-current'), first.night);
   const listed = git(root, 'worktree', 'list', '--porcelain');
   assert.ok(listed.includes(`worktree ${other}`), listed);
+});
+
+test('commitJob commits project changes with the autopilot message', () => {
+  const root = repo();
+  write(join(root, 'src/a.txt'), 'x\n');
+  write(join(root, '.codex/blueprint/features/x/result.json'), '{}\n');
+  assert.equal(commitJob(root, 'arama', 'Arama'), 'committed');
+  assert.equal(git(root, 'log', '-1', '--format=%s'), 'feat: Arama');
+  assert.equal(git(root, 'log', '-1', '--format=%b'), 'Blueprint Autopilot (Codex) · arama');
+  assert.equal(git(root, 'show', '--name-only', '--format=', 'HEAD'), 'src/a.txt');
+});
+
+test('commitJob reports nothing when only state changed', () => {
+  const root = repo();
+  const before = git(root, 'rev-parse', 'HEAD');
+  write(join(root, '.codex/blueprint/features/x/result.json'), '{}\n');
+  assert.equal(commitJob(root, 'arama', 'Arama'), 'nothing');
+  assert.equal(git(root, 'rev-parse', 'HEAD'), before);
+});
+
+test('the runner commit skips every project hook, even a failing one', () => {
+  const root = repo();
+  // An explicit hooksPath keeps the test independent of any global core.hooksPath.
+  const hooks = join(root, '.git/test-hooks');
+  git(root, 'config', 'core.hooksPath', hooks);
+  const ran = join(dirname(root), 'hook-ran.txt');
+  write(join(hooks, 'pre-commit'), '#!/bin/sh\nexit 1\n');
+  for (const name of ['prepare-commit-msg', 'commit-msg', 'post-commit']) write(join(hooks, name), `#!/bin/sh\necho ${name} >> "${ran}"\n`);
+  for (const name of ['pre-commit', 'prepare-commit-msg', 'commit-msg', 'post-commit']) chmodSync(join(hooks, name), 0o755);
+  write(join(root, 'src/a.txt'), 'x\n');
+  assert.equal(commitJob(root, 'arama', 'Arama'), 'committed');
+  assert.equal(git(root, 'log', '-1', '--format=%s'), 'feat: Arama');
+  assert.equal(git(root, 'status', '--porcelain'), '');
+  assert.ok(!existsSync(ran), existsSync(ran) ? readFileSync(ran, 'utf8') : '');
+});
+
+test('a commit that fails for another reason leaves the job uncommitted for saveWip', () => {
+  const root = repo();
+  // Signing with a program that always fails: the commit itself fails, no hook involved.
+  git(root, 'config', 'commit.gpgsign', 'true');
+  git(root, 'config', 'gpg.program', 'false');
+  write(join(root, 'src/a.txt'), 'x\n');
+  const before = git(root, 'rev-parse', 'HEAD');
+  assert.equal(commitJob(root, 'arama', 'Arama'), 'failed');
+  assert.equal(git(root, 'rev-parse', 'HEAD'), before);
+  assert.equal(git(root, 'diff', '--cached', '--name-only'), '');
+  git(root, 'config', 'commit.gpgsign', 'false');
+  assert.equal(saveWip(root, 'arama'), true);
+  assert.equal(git(root, 'log', '-1', '--format=%s'), 'wip: autopilot arama');
 });

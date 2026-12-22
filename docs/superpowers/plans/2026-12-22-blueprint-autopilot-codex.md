@@ -15,7 +15,7 @@
 - Claude host'unun davranışı değişmez. Mevcut Claude Autopilot testlerinin hepsi (yalnızca dosya yolları güncellenerek) geçmeye devam eder. `--host` verilmezse host `claude`'dur.
 - `--dangerously-bypass-approvals-and-sandbox`, `--approve-for-me`, `danger-full-access`, `--cloud`, `--remote`, `codex exec --worktree` hiçbir yerde kullanılmaz.
 - Her `codex exec` çağrısı (yeni ve `resume`) kutuyu `-c 'sandbox_mode="workspace-write"'` ile, ağı `-c 'sandbox_workspace_write.network_access=false'` ile, yazılabilir kökü `-c 'sandbox_workspace_write.writable_roots=["<wt>/.codex/blueprint"]'` ile verir. (`codex exec resume` `-s` ve `-C` kabul etmez; bu yüzden ikisi de `-c` ve süreç `cwd`'si ile verilir.)
-- Codex'e commit, push, merge veya ağ izni verilmez. Codex işi commit'lenecekse commit'i çalıştırıcı atar: mesaj `feat: <başlık>` + boş satır + `Blueprint Autopilot (Codex) · <slug>`, `--no-verify` olmadan.
+- Codex'e commit, push, merge veya ağ izni verilmez. Codex işi commit'lenecekse commit'i çalıştırıcı atar: mesaj `feat: <başlık>` + boş satır + `Blueprint Autopilot (Codex) · <slug>`, `--no-verify` ve `core.hooksPath=/dev/null` ile; proje kancaları Codex'in yazdığı kod üzerinde kutu dışında çalışmasın diye atlanır.
 - Commit ve `wip:` kayıtlarından hariç tutulan durum klasörleri her iki host'ta da ikisi birden: `.claude/blueprint` ve `.codex/blueprint`.
 - Codex modelleri: Feature `gpt-6.2-sol` / `medium` (gerekçe `Feature işi: uygulama ve test, orta kapsam`), Goals `gpt-6-luna` / `low`. Model reddedilirse (`model_not_found`, `model_not_in_accessible_catalog`, `not supported when using Codex`) aynı çağrı bir kez `-m` olmadan tekrarlanır, deneme hakkından düşmez; o gecenin geri kalanında `-m` verilmez ve iş kaydına model `Codex varsayılanı` yazılır.
 - Codex istek metni `$blueprint:feature …` ile başlar ve hemen ardından şu satırı taşır: `Önce <plugin-root>/skills/feature/SKILL.md dosyasını oku ve ona göre çalış.` (Goals için `$blueprint:goals mod=otomatik` ve `skills/goals/SKILL.md`.) `<plugin-root>` mutlak yoldur.
@@ -27,6 +27,16 @@
 - Gerçek `claude` veya `codex` hiçbir testte ve hiçbir görevde çalıştırılmaz; Task 8'in son adımı hariç, o da kullanıcı onayıyla.
 
 **Bilinçli istisna:** `tests/structure.test.mjs`'teki `only the active Codex session can write code through Blueprint` testi, Codex eklentisinde Blueprint'in dışarıdan `codex exec` ile kod yazdırmamasını korur. Autopilot bu kuralın bilinçli ve tek istisnasıdır: kullanıcı açıkça istedi, yalnızca kullanıcının elle başlattığı terminal komutuyla çalışır ve hiçbir skill onu başlatmaz. Test korunur (skill metinlerinde `codex exec` geçmez); Task 7 bu istisnayı testin yanına bir yorum satırıyla yazar.
+
+## Son incelemede değişen kararlar
+
+Aşağıdaki kurallar, bu plandaki eski metinlerle çeliştiği yerde geçerlidir:
+
+- Codex host'unda çalıştırıcının git işlemleri proje kancalarını çalıştırmaz. `commitJob` `'hook-failed'` yerine yalnızca başka commit hatalarında `'failed'` döner; iş `needs_review`, neden `commit atılamadı`.
+- Diğer host'un çalıştırıcısı aynı projede canlıysa çalıştırıcı çıkış 2 ile durur.
+- Her Codex çağrısı `-c mcp_servers={}` ve `-c approval_policy="never"` taşır. `{}` değerinin kullanıcı ayarını gerçekten temizlediği Task 8 Step 3'te doğrulanır.
+- Çıkış 0 ve son hatadan sonra gelen `turn.completed`, çağrıyı başarılı sayar: limit ya da model reddi aranmaz.
+- Model reddi model adına göre hatırlanır; Feature modelinin reddi Goals modelini etkilemez.
 
 ## Review Focus
 
