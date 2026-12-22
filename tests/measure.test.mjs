@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { appendFileSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { runtime } from './fixtures/runtime.mjs';
 import { readMetrics } from '../plugins/blueprint/scripts/review-stats.mjs';
 
@@ -202,4 +204,52 @@ test('record-goals never borrows another claim and rejects list.json', (t) => {
   writeFileSync(join(state, 'goals', 'list.json'), '{}');
   assert.equal(cli(script, 'thread-one', 'record-goals', '--run', 'goals/list.json').status, 1);
   assert.equal(cli(script, 'thread-one', 'record-goals', '--run', goalsRun(state, '2026-12-22-b1b2c3d4', { goals_total: 2 })).status, 1);
+});
+
+const measureScript = fileURLToPath(new URL('../plugins/blueprint/scripts/measure.mjs', import.meta.url));
+function autopilotState(state, jobs) {
+  mkdirSync(join(state, 'autopilot'), { recursive: true });
+  const run = { run: '2026-12-22-a1b2c3d4', root: dirname(dirname(state)), base: 'main', night_branch: 'blueprint/night-x',
+    worktree: '/tmp/wt', started_at: '2026-12-22T01:00:00Z', consecutive_failures: 0, host: 'codex',
+    limit_waits: [{ at: 'a', until: 'b', minutes: 30 }, { at: 'c', until: 'd', minutes: 45 }], jobs };
+  writeFileSync(join(state, 'autopilot', 'state.json'), JSON.stringify(run));
+}
+const job = (id, status, extra = {}) => ({ id, title: id, request: id, status, attempts: 1, ...extra });
+const recordAutopilot = (project, ...argv) => spawnSync(process.execPath, [measureScript, 'record-autopilot', ...argv],
+  { cwd: tmpdirOutside(), encoding: 'utf8' });
+const tmpdirOutside = () => dirname(measureScript);
+
+test('codex record-autopilot appends one row with counts and tokens', (t) => {
+  const { project, state } = runtime(t);
+  autopilotState(state, [job('a', 'done', { usage: { input_tokens: 100, output_tokens: 20 } }),
+    job('b', 'needs_review', { usage: { input_tokens: 10, output_tokens: 5 } }), job('c', 'held', { reason: 'risk' })]);
+  const r = recordAutopilot(project, '--root', project, '--run', 'autopilot/state.json', '--unmeasured');
+  assert.equal(r.status, 0, r.stderr);
+  const [row] = readMetrics(join(state, 'autopilot.jsonl'));
+  assert.equal(row.runtime, 'codex');
+  assert.equal(row.run, '2026-12-22-a1b2c3d4');
+  assert.equal(row.jobs_total, 3);
+  assert.deepEqual(row.counts, { done: 1, needs_review: 1, held: 1 });
+  assert.equal(row.limit_waits, 2);
+  assert.equal(row.limit_wait_minutes, 75);
+  assert.equal(row.tokens, 135);
+  assert.ok(row.recorded_at);
+  assert.ok('plugin_sha' in row);
+  assert.equal(readMetrics(join(state, 'metrics.jsonl')).length, 0);
+  // absolute run path and no --unmeasured also work; no usage anywhere -> null tokens
+  autopilotState(state, [job('a', 'done')]);
+  const again = recordAutopilot(project, '--root', project, '--run', join(state, 'autopilot', 'state.json'));
+  assert.equal(again.status, 0, again.stderr);
+  assert.equal(readMetrics(join(state, 'autopilot.jsonl')).at(-1).tokens, null);
+});
+
+test('codex record-autopilot rejects another run path', (t) => {
+  const { project, state } = runtime(t);
+  autopilotState(state, [job('a', 'done')]);
+  writeFileSync(join(state, 'autopilot', 'other.json'), '{}');
+  for (const path of ['autopilot/other.json', join(state, 'autopilot', 'other.json'), '../x.json']) {
+    const r = recordAutopilot(project, '--root', project, '--run', path);
+    assert.notEqual(r.status, 0, path);
+  }
+  assert.equal(readMetrics(join(state, 'autopilot.jsonl')).length, 0);
 });

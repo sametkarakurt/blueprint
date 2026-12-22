@@ -88,6 +88,10 @@ test('two codex jobs are committed by the runner and merged', () => {
   assert.match(report(), /token: 1500/);
   assert.deepEqual(jobs()[0].usage, { input_tokens: 1000, output_tokens: 500 });
   assert.equal(jobs()[0].model, 'gpt-6.2-sol');
+  const [measured] = readFileSync(join(userState, 'autopilot.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  assert.equal(measured.runtime, 'codex');
+  assert.equal(measured.jobs_total, 2);
+  assert.equal(measured.tokens, 3000);
   assert.ok(existsSync(join(userState, 'features', 'sifre-sifirlama', 'result.json')));
   // Fresh calls carry the $blueprint:feature request and the skill line; Goals runs in automatic mode.
   const skill = `Önce ${pluginRoot}/skills/feature/SKILL.md dosyasını oku ve ona göre çalış.`;
